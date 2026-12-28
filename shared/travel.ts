@@ -447,6 +447,20 @@ export function calculateEstimate(config: TripConfig): Estimate {
     sample: true,
   };
 }
+export const REFERENCE_GROUP_SIZES = [2, 4, 6, 10, 20] as const;
+export function calculateGroupPriceReferences(config: TripConfig) {
+  return REFERENCE_GROUP_SIZES.map(travellers => {
+    const groupConfig: TripConfig = {
+      ...config,
+      adults: travellers,
+      children: 0,
+      childAges: [],
+      seniors: Math.min(config.seniors, travellers),
+      rooms: Math.max(1, Math.ceil(travellers / 2)),
+    };
+    return { travellers, estimate: calculateEstimate(groupConfig) };
+  });
+}
 export function money(amount: number) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",

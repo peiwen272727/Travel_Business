@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   ChevronDown,
   MapPin,
+  ShoppingCart,
 } from "lucide-react";
 import { Layout } from "@/components/Site";
 import { trpc } from "@/lib/trpc";
@@ -24,6 +25,7 @@ import {
   services,
   accommodationTypes,
   calculateEstimate,
+  calculateGroupPriceReferences,
   tripSchema,
   inquirySchema,
   money,
@@ -33,6 +35,9 @@ import {
   type ServiceId,
   type DestinationId,
 } from "@shared/travel";
+function unselectedTripDays(profile: TripConfig["profile"]) {
+  return profile === "longstay" ? 28 : defaultTrip.days;
+}
 
 function initialTrip(): TripConfig {
   const q = new URLSearchParams(
@@ -51,11 +56,13 @@ function initialTrip(): TripConfig {
   const selectedDestinations: DestinationId[] =
     destination && DESTINATION_IDS.includes(destination as DestinationId)
       ? [destination as DestinationId]
-      : [...defaultTrip.destinations];
+      : [];
   const suggested = buildSuggestedItinerary(selectedDestinations, profile, 0);
   const days = q.has("days")
     ? Math.min(45, Math.max(1, Number(q.get("days")) || 1))
-    : suggested.recommendedDays;
+    : selectedDestinations.length > 0
+      ? suggested.recommendedDays
+      : unselectedTripDays(profile);
   return {
     ...defaultTrip,
     profile,
@@ -97,6 +104,7 @@ export default function Plan() {
   const [reference, setReference] = useState("");
   const id = useRef(crypto.randomUUID());
   const estimate = calculateEstimate(config);
+  const groupPriceReferences = calculateGroupPriceReferences(config);
   const mutation = trpc.inquiries.create.useMutation({
     onSuccess: r => {
       setReference(r.reference);
@@ -120,6 +128,10 @@ export default function Plan() {
         c.profile,
         c.seniors
       );
+      const suggestedDays =
+        destinations.length > 0
+          ? suggested.recommendedDays
+          : unselectedTripDays(c.profile);
       return {
         ...c,
         destinations,
@@ -127,9 +139,9 @@ export default function Plan() {
         ...(daysCustomized
           ? {}
           : {
-              days: suggested.recommendedDays,
-              guideDays: Math.min(c.guideDays, suggested.recommendedDays),
-              transportDays: Math.min(c.transportDays, suggested.recommendedDays),
+              days: suggestedDays,
+              guideDays: Math.min(c.guideDays, suggestedDays),
+              transportDays: Math.min(c.transportDays, suggestedDays),
             }),
       };
     });
@@ -141,13 +153,17 @@ export default function Plan() {
         profile,
         c.seniors
       );
+      const suggestedDays =
+        c.destinations.length > 0
+          ? suggested.recommendedDays
+          : unselectedTripDays(profile);
       return {
         ...c,
         profile,
         ...suggested,
-        days: suggested.recommendedDays,
-        guideDays: Math.min(c.guideDays, suggested.recommendedDays),
-        transportDays: Math.min(c.transportDays, suggested.recommendedDays),
+        days: suggestedDays,
+        guideDays: Math.min(c.guideDays, suggestedDays),
+        transportDays: Math.min(c.transportDays, suggestedDays),
         ...(profile === "longstay" ? { accommodation: "apartment" } : {}),
       };
     });
@@ -243,16 +259,20 @@ export default function Plan() {
               c.profile,
               seniors
             );
+            const suggestedDays =
+              c.destinations.length > 0
+                ? suggested.recommendedDays
+                : unselectedTripDays(c.profile);
             return {
               ...next,
               seniors,
               ...suggested,
               ...(daysCustomized
-                ? {}
-                : {
-                    days: suggested.recommendedDays,
-                    guideDays: Math.min(c.guideDays, suggested.recommendedDays),
-                    transportDays: Math.min(c.transportDays, suggested.recommendedDays),
+                  ? {}
+                  : {
+                    days: suggestedDays,
+                    guideDays: Math.min(c.guideDays, suggestedDays),
+                    transportDays: Math.min(c.transportDays, suggestedDays),
                   }),
             };
           });
@@ -337,8 +357,8 @@ export default function Plan() {
         <span className="eyebrow">YOUR SICHUAN STARTS HERE</span>
         <h1>Let’s make room for your kind of trip.</h1>
         <p>
-          A few details, a sample budget, then a real conversation. No payment
-          required.
+          Add the places you want to visit. Once you’ve picked, see your route,
+          suggested days and sample budgets for different group sizes.
         </p>
       </div>
       <div className="wrap planner-layout">
@@ -508,12 +528,12 @@ export default function Plan() {
                     <div className="destination-planner-heading">
                       <div>
                         <span className="field-label" id="destination-picker-title">
-                          Places you’re curious about
+                          Add places to your trip
                         </span>
-                        <p>Select any places — we’ll connect them into a Chengdu round-trip.</p>
+                        <p>Choose cards to add or remove places. We’ll connect your picks into a Chengdu round-trip.</p>
                       </div>
                       <span className="destination-count">
-                        {config.destinations.length} selected
+                        {config.destinations.length} in your trip
                       </span>
                     </div>
                     <div className="destination-picker" role="group" aria-label="Choose Sichuan attractions">
@@ -542,11 +562,42 @@ export default function Plan() {
                               <small>{place.place}</small>
                               <strong>{place.name}</strong>
                               <span>{place.description}</span>
-                              <em>{place.recommendedDays} {place.recommendedDays === 1 ? "day" : "days"} suggested</em>
+                              <em className="destination-card-action">
+                                <span>{place.recommendedDays} {place.recommendedDays === 1 ? "day" : "days"} suggested</span>
+                                <span className="destination-add-label">
+                                  {selected ? "Added to trip" : "+ Add to trip"}
+                                </span>
+                              </em>
                             </span>
                           </button>
                         );
                       })}
+                    </div>
+                    <div className="trip-basket-summary" aria-live="polite">
+                      <div className="trip-basket-heading">
+                        <span className="eyebrow">YOUR TRIP BASKET</span>
+                        <strong>{config.destinations.length} {config.destinations.length === 1 ? "place" : "places"} added</strong>
+                      </div>
+                      {config.destinations.length > 0 ? (
+                        <div className="trip-basket-list">
+                          {destinationOptions
+                            .filter(place => config.destinations.includes(place.id))
+                            .map(place => (
+                              <span className="trip-basket-chip" key={place.id}>
+                                {place.name}
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${place.name} from your trip`}
+                                  onClick={() => toggleDestination(place.id)}
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            ))}
+                        </div>
+                      ) : (
+                        <p>No places added yet. Select a photo card above to start your trip.</p>
+                      )}
                     </div>
                   </section>
                   <section className="itinerary-preview" aria-live="polite" aria-label="Suggested route">
@@ -556,47 +607,56 @@ export default function Plan() {
                         <h3>Your suggested route</h3>
                         <p>Ordered with arrival and departure in Chengdu.</p>
                       </div>
-                      <div className="suggested-days-badge">
-                        <strong>{config.recommendedDays}</strong>
-                        <span>days suggested</span>
-                      </div>
-                    </div>
-                    <ol className="route-preview-list">
-                      {config.itinerary.map(stop => (
-                        <li key={`${stop.id}-${stop.startDay}`}>
-                          <span className="route-preview-days">
-                            {stop.days === 1
-                              ? `Day ${stop.startDay}`
-                              : `Days ${stop.startDay}–${stop.startDay + stop.days - 1}`}
-                          </span>
-                          <span className="route-preview-dot" />
-                          <span className="route-preview-copy">
-                            <strong>{stop.title}</strong>
-                            <small>{stop.summary}</small>
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                    <div className={`route-fit ${config.days === config.recommendedDays ? "matched" : "adjusted"}`}>
-                      <div>
-                        <span className="eyebrow">YOUR CURRENT TRIP</span>
-                        <strong>{config.days} days</strong>
-                        <p>
-                          {config.days === config.recommendedDays
-                            ? "Your trip length matches the suggested route."
-                            : config.days < config.recommendedDays
-                              ? `This is ${config.recommendedDays - config.days} day(s) shorter than the route recommendation.`
-                              : `${config.days - config.recommendedDays} extra day(s) for rest or time at your own pace.`}
-                        </p>
-                      </div>
-                      {config.days !== config.recommendedDays && (
-                        <button type="button" className="button outline" onClick={useRecommendedDays}>
-                          Use {config.recommendedDays} days
-                        </button>
+                      {config.destinations.length > 0 ? (
+                        <div className="suggested-days-badge">
+                          <strong>{config.recommendedDays}</strong>
+                          <span>days suggested</span>
+                        </div>
+                      ) : (
+                        <span className="route-pending">Choose places first</span>
                       )}
                     </div>
-                    {config.destinations.length === 0 && (
-                      <p className="route-empty-note">Choose one or more places above to build a sightseeing route.</p>
+                    {config.destinations.length > 0 ? (
+                      <>
+                        <ol className="route-preview-list">
+                          {config.itinerary.map(stop => (
+                            <li key={`${stop.id}-${stop.startDay}`}>
+                              <span className="route-preview-days">
+                                {stop.days === 1
+                                  ? `Day ${stop.startDay}`
+                                  : `Days ${stop.startDay}–${stop.startDay + stop.days - 1}`}
+                              </span>
+                              <span className="route-preview-dot" />
+                              <span className="route-preview-copy">
+                                <strong>{stop.title}</strong>
+                                <small>{stop.summary}</small>
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                        <div className={`route-fit ${config.days === config.recommendedDays ? "matched" : "adjusted"}`}>
+                          <div>
+                            <span className="eyebrow">YOUR CURRENT TRIP</span>
+                            <strong>{config.days} days</strong>
+                            <p>
+                              {config.days === config.recommendedDays
+                                ? "Your trip length matches the suggested route."
+                                : config.days < config.recommendedDays
+                                  ? `This is ${config.recommendedDays - config.days} day(s) shorter than the route recommendation.`
+                                  : `${config.days - config.recommendedDays} extra day(s) for rest or time at your own pace.`}
+                            </p>
+                          </div>
+                          {config.days !== config.recommendedDays && (
+                            <button type="button" className="button outline" onClick={useRecommendedDays}>
+                              Use {config.recommendedDays} days
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="route-empty-note">
+                        Your route will appear here after you add one or more places. Chengdu airport arrival and departure are included automatically.
+                      </p>
                     )}
                   </section>
                   {config.destinations.includes("Jiuzhaigou") && (
@@ -1001,14 +1061,17 @@ export default function Plan() {
             <div>
               <strong>Chengdu → Sichuan → Chengdu</strong>
               <span>
-                {config.days} days · {config.recommendedDays} suggested ·{" "}
-                {config.adults + config.children}{" "}
-                travellers · {config.rooms} room(s)
+                {config.destinations.length > 0
+                  ? `${config.days} days · ${config.recommendedDays} suggested · `
+                  : "Add places to see your route and estimates · "}
+                {config.adults + config.children} travellers · {config.rooms} room(s)
               </span>
             </div>
           </div>
           <div className="budget-lines">
-            {estimate.lines.length === 0 ? (
+            {config.destinations.length === 0 ? (
+              <p>Add one or more places to see your route and sample budgets.</p>
+            ) : estimate.lines.length === 0 ? (
               <p>Select a service to build your budget.</p>
             ) : (
               estimate.lines.map(l => (
@@ -1024,13 +1087,49 @@ export default function Plan() {
               ))
             )}
           </div>
-          <div className="budget-total">
-            <span>Sample group total</span>
-            <strong>{money(estimate.total)}</strong>
-            <span>
-              Illustrative range {money(estimate.low)}–{money(estimate.high)}
-            </span>
-          </div>
+          {config.destinations.length > 0 && (
+            <div className="budget-total">
+              <span>Sample group total</span>
+              <strong>{money(estimate.total)}</strong>
+              <span>
+                Illustrative range {money(estimate.low)}–{money(estimate.high)}
+              </span>
+            </div>
+          )}
+          <section className="group-price-comparison" aria-labelledby="group-price-title">
+            <div className="group-price-heading">
+              <ShoppingCart size={16} aria-hidden="true" />
+              <div>
+                <h3 id="group-price-title">Compare group sizes</h3>
+                <p>Reference totals · {config.days} days</p>
+              </div>
+            </div>
+            {config.destinations.length === 0 ? (
+              <p className="group-price-empty">Add at least one place to see the suggested days and compare group prices.</p>
+            ) : config.services.length > 0 ? (
+              <div className="group-price-grid">
+                {groupPriceReferences.map(({ travellers, estimate: groupEstimate }) => (
+                  <div
+                    className={`group-price-option ${config.adults + config.children === travellers ? "current" : ""}`}
+                    key={travellers}
+                    role="group"
+                    aria-label={`${travellers} travellers: ${money(groupEstimate.total)} total, about ${money(Math.round(groupEstimate.total / travellers))} per person`}
+                  >
+                    <span>{travellers} people</span>
+                    <strong>{money(groupEstimate.total)}</strong>
+                    <small>~{money(Math.round(groupEstimate.total / travellers))} each</small>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="group-price-empty">Choose at least one service to compare sample totals.</p>
+            )}
+            {config.destinations.length > 0 && (
+              <p className="group-price-note">
+                Uses your selected services and trip length. Assumes adult travellers and two people sharing each room; child discounts are not applied. Sample USD only, with a planning range of ±20%.
+              </p>
+            )}
+          </section>
           <div className="budget-disclaimer">
             <Info size={16} />
             <p>

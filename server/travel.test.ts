@@ -4,6 +4,7 @@ import {
   buildSuggestedItinerary,
   defaultTrip,
   SERVICE_IDS,
+  calculateGroupPriceReferences,
   tripSchema,
   inquirySchema,
   isStaff,
@@ -74,6 +75,29 @@ describe("illustrative trip budgeting", () => {
     });
     expect(e.lines.find(l => l.id === "airport")?.quantity).toBe(8);
     expect(e.lines.find(l => l.id === "transport")?.quantity).toBe(12);
+  });
+});
+describe("party-size reference pricing", () => {
+  it("compares common group sizes with room and service assumptions", () => {
+    const prices = calculateGroupPriceReferences(defaultTrip);
+    expect(prices.map(option => option.travellers)).toEqual([2, 4, 6, 10, 20]);
+    expect(prices.map(option => option.estimate.total)).toEqual([
+      640,
+      1120,
+      1600,
+      2650,
+      5230,
+    ]);
+    expect(
+      prices.map(option =>
+        option.estimate.lines.find(line => line.id === "stay")?.quantity
+      )
+    ).toEqual([6, 12, 18, 30, 60]);
+    const planningOnly = calculateGroupPriceReferences({
+      ...defaultTrip,
+      services: ["planning"],
+    });
+    expect(planningOnly.every(option => option.estimate.total === 70)).toBe(true);
   });
 });
 describe("attraction-driven itinerary suggestions", () => {

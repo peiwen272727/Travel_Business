@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
+import { decoratePage, knownPagePaths } from "../seo";
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -40,7 +41,11 @@ export async function setupVite(app: Express, server: Server) {
         `src="/src/main.tsx?v=${nanoid()}"`
       );
       const page = await vite.transformIndexHtml(url, template);
-      res.status(200).set({ "Content-Type": "text/html" }).end(page);
+      const decorated = decoratePage(req.originalUrl.split("?")[0], page);
+      res
+        .status(decorated.status)
+        .set({ "Content-Type": "text/html", "Cache-Control": "no-store" })
+        .end(decorated.html);
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
       next(e);
@@ -59,6 +64,17 @@ export function serveStatic(app: Express) {
     );
   }
 
+  app.get(knownPagePaths, (req, res) => {
+    const template = fs.readFileSync(
+      path.resolve(distPath, "index.html"),
+      "utf-8"
+    );
+    const page = decoratePage(req.path, template);
+    res
+      .status(page.status)
+      .set({ "Content-Type": "text/html", "Cache-Control": "no-store" })
+      .send(page.html);
+  });
   app.use(express.static(distPath));
 
   // the app's not-found page keeps a real 404 status for crawlers
@@ -67,7 +83,15 @@ export function serveStatic(app: Express) {
   });
 
   // fall through to index.html if the file doesn't exist
-  app.use("*", (_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
+  app.use("*", (req, res) => {
+    const template = fs.readFileSync(
+      path.resolve(distPath, "index.html"),
+      "utf-8"
+    );
+    const page = decoratePage(req.originalUrl.split("?")[0], template);
+    res
+      .status(page.status)
+      .set({ "Content-Type": "text/html", "Cache-Control": "no-store" })
+      .send(page.html);
   });
 }

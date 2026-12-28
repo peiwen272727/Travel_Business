@@ -1,4 +1,19 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import {
+  boolean,
+  index,
+  int,
+  json,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  varchar,
+} from "drizzle-orm/mysql-core";
+import {
+  inquiryStatuses,
+  type Estimate,
+  type TripConfig,
+} from "../shared/travel";
 
 /**
  * Core user table backing auth flow.
@@ -27,4 +42,52 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+export const inquiries = mysqlTable(
+  "inquiries",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    reference: varchar("reference", { length: 40 }).notNull().unique(),
+    submissionId: varchar("submissionId", { length: 36 }).notNull().unique(),
+    status: mysqlEnum("status", inquiryStatuses).default("new").notNull(),
+    name: varchar("name", { length: 100 }).notNull(),
+    country: varchar("country", { length: 80 }).notNull(),
+    email: varchar("email", { length: 320 }).notNull(),
+    whatsapp: varchar("whatsapp", { length: 30 }).notNull(),
+    instagram: varchar("instagram", { length: 30 }).notNull(),
+    facebook: varchar("facebook", { length: 250 }).notNull(),
+    notes: text("notes").notNull(),
+    config: json("config").$type<TripConfig>().notNull(),
+    estimate: json("estimate").$type<Estimate>().notNull(),
+    consent: boolean("consent").notNull(),
+    consentAt: timestamp("consentAt").defaultNow().notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [index("inquiries_createdAt_idx").on(table.createdAt, table.id)]
+);
+
+export const inquiryNotes = mysqlTable(
+  "inquiryNotes",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    inquiryId: int("inquiryId")
+      .notNull()
+      .references(() => inquiries.id),
+    authorId: int("authorId")
+      .notNull()
+      .references(() => users.id),
+    authorName: text("authorName").notNull(),
+    text: text("text").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    index("inquiryNotes_inquiry_createdAt_idx").on(
+      table.inquiryId,
+      table.createdAt,
+      table.id
+    ),
+  ]
+);
+
+export type Inquiry = typeof inquiries.$inferSelect;
+export type InquiryNote = typeof inquiryNotes.$inferSelect;

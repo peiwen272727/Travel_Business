@@ -1,49 +1,86 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import NotFound from "@/pages/NotFound";
-import { useEffect } from "react";
+import { useEffect, lazy, Suspense } from "react";
 import { toast } from "sonner";
-import { Route, Switch } from "wouter";
+import { Route, Switch, useLocation } from "wouter";
+import { Loader2 } from "lucide-react";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { loginErrorMessage } from "./const";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
-
-// NOTE: About pages
-// - When the app has many pages, lazy-load them instead of importing each one above:
-//   `const Foo = lazy(() => import("./pages/Foo"))`, and wrap `<Switch>` in `<Suspense>`
-// - A page imported above is fetched on every load, and Preview requests each source file
-//   separately, so the number of requests grows with the number of pages
-
+import {
+  Destinations,
+  Journeys,
+  LongStays,
+  About,
+  Privacy,
+  TravelNotes,
+} from "./pages/Explore";
+import NotFound from "./pages/NotFound";
+const Plan = lazy(() => import("./pages/Plan"));
+const Admin = lazy(() => import("./pages/Admin"));
+const titles: Record<string, string> = {
+  "/": "Sichuan, at your family’s pace | Nano Travel Planning",
+  "/destinations": "Discover Sichuan | Nano Travel Planning",
+  "/journeys": "Personal Sichuan journeys | Nano Travel Planning",
+  "/long-stays": "Long-stay living in Sichuan | Nano Travel Planning",
+  "/about": "About Nano | Nano Travel Planning",
+  "/plan": "Plan your Sichuan trip | Nano Travel Planning",
+  "/privacy": "Privacy & contact consent | Nano Travel Planning",
+  "/travel-notes": "Travel notes & sources | Nano Travel Planning",
+  "/admin": "团队工作台 | Nano Travel Planning",
+};
 function Router() {
-  // make sure to consider if you need authentication for certain routes
+  const [location] = useLocation();
+  useEffect(() => {
+    document.title =
+      titles[location] ?? "Page not found | Nano Travel Planning";
+    let meta = document.querySelector('meta[name="robots"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.setAttribute("name", "robots");
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute(
+      "content",
+      ["/admin", "/plan", "/privacy"].includes(location)
+        ? "noindex, nofollow"
+        : "index, follow"
+    );
+  }, [location]);
   return (
-    <Switch>
-      <Route path={"/"} component={Home} />
-      <Route path={"/404"} component={NotFound} />
-      {/* Final fallback route */}
-      <Route component={NotFound} />
-    </Switch>
+    <Suspense
+      fallback={
+        <div className="page-loading">
+          <Loader2 className="spin" />
+          <p>A little journey is loading…</p>
+        </div>
+      }
+    >
+      <Switch>
+        <Route path="/" component={Home} />
+        <Route path="/destinations" component={Destinations} />
+        <Route path="/journeys" component={Journeys} />
+        <Route path="/long-stays" component={LongStays} />
+        <Route path="/about" component={About} />
+        <Route path="/privacy" component={Privacy} />
+        <Route path="/travel-notes" component={TravelNotes} />
+        <Route path="/plan" component={Plan} />
+        <Route path="/admin" component={Admin} />
+        <Route path="/404" component={NotFound} />
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
   );
 }
-
-// NOTE: About Theme
-// - First choose a default theme according to your design style (dark or light bg), than change color palette in index.css
-//   to keep consistent foreground/background color across components
-// - If you want to make theme switchable, pass `switchable` ThemeProvider and use `useTheme` hook
-
-function App() {
+export default function App() {
   useEffect(() => {
-    const message = loginErrorMessage();
-    if (message) toast.error(message);
+    const m = loginErrorMessage();
+    if (m) toast.error(m);
   }, []);
-
   return (
     <ErrorBoundary>
-      <ThemeProvider
-        defaultTheme="light"
-        // switchable
-      >
+      <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster />
           <Router />
@@ -52,5 +89,3 @@ function App() {
     </ErrorBoundary>
   );
 }
-
-export default App;

@@ -1,0 +1,13 @@
+{
+  "routes": [
+    { "path": "/", "title": "Nano · Home" },
+    { "path": "/destinations", "title": "Discover Sichuan" },
+    { "path": "/journeys", "title": "Our journeys" },
+    { "path": "/long-stays", "title": "Long-stay living" },
+    { "path": "/plan", "title": "Plan your trip" },
+    { "path": "/about", "title": "About Nano" },
+    { "path": "/privacy", "title": "Privacy & contact consent" },
+    { "path": "/travel-notes", "title": "Travel notes & sources" },
+    { "path": "/admin", "title": "中文团队工作台" }
+  ]
+}

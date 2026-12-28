@@ -74,6 +74,171 @@ export const accommodationTypes = [
   { id: "apartment", label: "Long-stay apartment / small home", rate: 40 },
 ] as const;
 const int = (min: number, max: number) => z.number().int().min(min).max(max);
+export const DESTINATION_IDS = [
+  "Chengdu",
+  "Panda Base",
+  "Qingcheng & Dujiangyan",
+  "Jiuzhaigou",
+  "Leshan",
+] as const;
+export type DestinationId = (typeof DESTINATION_IDS)[number];
+export type TripProfile = "family" | "multigeneration" | "longstay" | "explorer";
+export const destinationOptions: {
+  id: DestinationId;
+  name: string;
+  place: string;
+  description: string;
+  recommendedDays: number;
+}[] = [
+  {
+    id: "Chengdu",
+    name: "Chengdu city",
+    place: "Culture, tea & city photo stops",
+    description: "An easy-paced day for parks, teahouses and a few city favourites.",
+    recommendedDays: 1,
+  },
+  {
+    id: "Panda Base",
+    name: "Chengdu Panda Base",
+    place: "A relaxed panda visit",
+    description: "Allow a day for the morning visit, walking and a slower afternoon.",
+    recommendedDays: 1,
+  },
+  {
+    id: "Qingcheng & Dujiangyan",
+    name: "Qingcheng & Dujiangyan",
+    place: "Heritage, waterworks & green hills",
+    description: "Two days leave time for Dujiangyan and optional Qingcheng paths.",
+    recommendedDays: 2,
+  },
+  {
+    id: "Jiuzhaigou",
+    name: "Jiuzhaigou Valley",
+    place: "Lakes, forest & mountain scenery",
+    description: "Allow travel time, a full valley visit and a return buffer.",
+    recommendedDays: 5,
+  },
+  {
+    id: "Leshan",
+    name: "Leshan Giant Buddha",
+    place: "A cultural day trip from Chengdu",
+    description: "Allow a full day; stairs, boat operations and routing vary.",
+    recommendedDays: 1,
+  },
+];
+const ROUTE_STOP_IDS = [
+  "arrival",
+  ...DESTINATION_IDS,
+  "recovery",
+  "flexible",
+  "departure",
+] as const;
+export const itineraryStopSchema = z.object({
+  id: z.enum(ROUTE_STOP_IDS),
+  title: z.string().trim().min(1).max(80),
+  startDay: int(1, 45),
+  days: int(1, 45),
+  summary: z.string().trim().min(1).max(240),
+});
+export type ItineraryStop = z.infer<typeof itineraryStopSchema>;
+
+export function buildSuggestedItinerary(
+  selectedDestinations: readonly DestinationId[],
+  profile: TripProfile,
+  seniors = 0
+) {
+  const selected = new Set(selectedDestinations);
+  const itinerary: ItineraryStop[] = [];
+  let nextDay = 1;
+  const add = (
+    id: ItineraryStop["id"],
+    title: string,
+    days: number,
+    summary: string
+  ) => {
+    itinerary.push({ id, title, startDay: nextDay, days, summary });
+    nextDay += days;
+  };
+
+  add(
+    "arrival",
+    "Arrive in Chengdu",
+    1,
+    "Meet your Chengdu airport arrival plan and keep the first day light."
+  );
+  if (selected.has("Chengdu"))
+    add(
+      "Chengdu",
+      "Chengdu city day",
+      1,
+      "Choose a few city sights, teahouses or parks at your own pace."
+    );
+  if (selected.has("Panda Base"))
+    add(
+      "Panda Base",
+      "Chengdu Panda Base",
+      1,
+      "A morning visit with a relaxed afternoon; walking and opening times need checking."
+    );
+  if (selected.has("Jiuzhaigou"))
+    add(
+      "Jiuzhaigou",
+      "Jiuzhaigou Valley",
+      5,
+      "Allow travel from Chengdu, time in the valley and a comfortable return buffer."
+    );
+  if (selected.has("Qingcheng & Dujiangyan"))
+    add(
+      "Qingcheng & Dujiangyan",
+      "Qingcheng & Dujiangyan",
+      2,
+      "Plan one heritage day and one flexible day for town or optional mountain paths."
+    );
+  if (selected.has("Leshan"))
+    add(
+      "Leshan",
+      "Leshan Giant Buddha",
+      1,
+      "Keep a full day for the visit; stairs, boat operations and transport need confirmation."
+    );
+
+  if (
+    seniors > 0 &&
+    ["Jiuzhaigou", "Qingcheng & Dujiangyan", "Leshan"].some(id =>
+      selected.has(id as DestinationId)
+    )
+  )
+    add(
+      "recovery",
+      "Flexible rest day",
+      1,
+      "A gentle buffer for senior travellers; the exact pace can be adjusted together."
+    );
+
+  const plannedBeforeDeparture = nextDay - 1;
+  const flexibleDays =
+    profile === "longstay"
+      ? Math.max(0, 28 - plannedBeforeDeparture - 1)
+      : 0;
+  if (flexibleDays > 0)
+    add(
+      "flexible",
+      "Slow days at your Sichuan base",
+      flexibleDays,
+      "Keep a stable base with open days and optional short outings, rather than daily tours."
+    );
+  add(
+    "departure",
+    "Return to Chengdu airport",
+    1,
+    "Finish in Chengdu and leave a buffer for your departure flight."
+  );
+
+  return {
+    recommendedDays: nextDay - 1,
+    itinerary,
+  };
+}
 export const tripSchema = z
   .object({
     profile: z.enum(["family", "multigeneration", "longstay", "explorer"]),
@@ -106,16 +271,10 @@ export const tripSchema = z
       "apartment",
     ]),
     destinations: z
-      .array(
-        z.enum([
-          "Chengdu",
-          "Panda Base",
-          "Qingcheng & Dujiangyan",
-          "Jiuzhaigou",
-          "Leshan",
-        ])
-      )
+      .array(z.enum(DESTINATION_IDS))
       .max(5),
+    recommendedDays: int(1, 45),
+    itinerary: z.array(itineraryStopSchema).max(10),
     services: z
       .array(z.enum(SERVICE_IDS))
       .min(1, "Select at least one service")
@@ -155,6 +314,10 @@ export const tripSchema = z
       issue("services", "Services must not repeat.");
   });
 export type TripConfig = z.infer<typeof tripSchema>;
+const defaultItinerary = buildSuggestedItinerary(
+  ["Chengdu", "Panda Base", "Qingcheng & Dujiangyan"],
+  "family"
+);
 export const defaultTrip: TripConfig = {
   profile: "family",
   startDate: "",
@@ -170,6 +333,8 @@ export const defaultTrip: TripConfig = {
   vehicle: "auto",
   accommodation: "4star",
   destinations: ["Chengdu", "Panda Base", "Qingcheng & Dujiangyan"],
+  recommendedDays: defaultItinerary.recommendedDays,
+  itinerary: defaultItinerary.itinerary,
   services: ["airport", "planning", "stay"],
   stayPreferences: [],
 };

@@ -1,7 +1,7 @@
 # Nano Travel Planning 架构与设计
 
 ## 技术架构
-采用平台React/Vite/Express/tRPC/Drizzle/MySQL模板，托管服务器和持久数据库。现有OAuth与用户同步保留，后台访问在每个受保护procedure校验站点role或服务端teamRole。shared/travel.ts统一表单schema、可选服务与示例预算计算，前端实时预览，后端重新计算后存入订单快照。server/inquiries.ts负责订单API与数据库操作。frontend以页面/共享站点组件分层，后台独立中文布局。公开内容使用可索引初始HTML和路由描述，后台和规划表个人资料不进入公开HTML。
+采用平台React/Vite/Express/tRPC/Drizzle/MySQL模板，托管服务器和持久数据库。现有OAuth与用户同步保留，后台访问在每个受保护procedure校验站点role或服务端teamRole。shared/travel.ts统一域模型、景点时长、成都往返路线生成、输入校验、可选服务与示例预算计算；前端基于已选景点即时显示路线与天数，用户可以自行调整实际天数并看到差异。server/inquiries.ts在提交时按景点、画像与长者人数重新生成推荐路线/天数并与所选目的地和实际天数保存进现有JSON配置快照，无需改变数据库表结构。server继续重新计算预算。frontend以页面/共享站点组件分层，后台独立中文布局并显示路线快照。公开内容使用可索引初始HTML和路由描述，后台和规划表个人资料不进入公开HTML。
 
 ## 已确认视觉方向
 简洁、可信赖，面向家庭。使用现代旅行编辑风：自然大幅真实四川风景、暖白底、松绿文字、陶土橙CTA。拒绝夸张优惠、星级评价和未验证资质。版式以大幅视觉、两栏叙事和宽幅色块交错，而非整页卡片堆叠。

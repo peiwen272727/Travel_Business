@@ -93,6 +93,8 @@ export default function Admin() {
         "Facebook",
         "状态",
         "旅行天数",
+        "推荐天数",
+        "建议路线",
         "人数",
         "示例预算USD",
         "创建时间",
@@ -107,6 +109,8 @@ export default function Admin() {
         o.facebook,
         statusLabels[o.status as InquiryStatus],
         o.config.days,
+        o.config.recommendedDays ?? "",
+        (o.config.itinerary ?? []).map(stop => stop.title).join(" → "),
         o.config.adults + o.config.children,
         o.estimate.total,
         new Date(o.createdAt).toISOString(),
@@ -314,6 +318,8 @@ export default function Admin() {
                         {o.config.days} 天 ·{" "}
                         {o.config.adults + o.config.children} 人
                         <small>
+                          建议 {o.config.recommendedDays ?? "—"} 天
+                          {" · "}
                           {o.config.profile === "longstay"
                             ? "长住旅居"
                             : o.config.profile === "multigeneration"
@@ -500,6 +506,30 @@ export default function Admin() {
               <strong>目的地：</strong>
               {order.config.destinations.join(" / ") || "待商议"}
             </p>
+            <h3>所选景点生成的建议路线</h3>
+            <p className="admin-route-summary">
+              实际行程 {order.config.days} 天 · 推荐
+              {" "}{order.config.recommendedDays ?? "—"} 天
+            </p>
+            {(order.config.itinerary ?? []).length > 0 ? (
+              <ol className="admin-itinerary">
+                {(order.config.itinerary ?? []).map(stop => (
+                  <li key={`${stop.id}-${stop.startDay}`}>
+                    <span>
+                      {stop.days === 1
+                        ? `第 ${stop.startDay} 天`
+                        : `第 ${stop.startDay}–${stop.startDay + stop.days - 1} 天`}
+                    </span>
+                    <div>
+                      <strong>{stop.title}</strong>
+                      <small>{stop.summary}</small>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="fine-print">该旧需求未保存路线快照。</p>
+            )}
             <p>
               <strong>住宿偏好：</strong>
               {order.config.stayPreferences.join(" / ") || "未填写"}

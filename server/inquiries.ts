@@ -4,6 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { inquiries, inquiryNotes } from "../drizzle/schema";
 import {
+  buildSuggestedItinerary,
   calculateEstimate,
   inquirySchema,
   inquiryStatuses,
@@ -103,7 +104,15 @@ export const inquiriesRouter = router({
       const existing = await findReceipt(db, submissionId);
       if (existing) return existing;
 
-      const estimate = calculateEstimate(input.config);
+      const config = {
+        ...input.config,
+        ...buildSuggestedItinerary(
+          input.config.destinations,
+          input.config.profile,
+          input.config.seniors
+        ),
+      };
+      const estimate = calculateEstimate(config);
       // The UNIQUE submissionId constraint settles simultaneous retries. A rare
       // reference collision is retried separately, without changing existing data.
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -113,6 +122,7 @@ export const inquiriesRouter = router({
             .insert(inquiries)
             .values({
               ...input,
+              config,
               submissionId,
               reference,
               estimate,

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   calculateEstimate,
+  buildSuggestedItinerary,
   defaultTrip,
   SERVICE_IDS,
   tripSchema,
@@ -73,6 +74,66 @@ describe("illustrative trip budgeting", () => {
     });
     expect(e.lines.find(l => l.id === "airport")?.quantity).toBe(8);
     expect(e.lines.find(l => l.id === "transport")?.quantity).toBe(12);
+  });
+});
+describe("attraction-driven itinerary suggestions", () => {
+  it("connects selected stops in a stable Chengdu round-trip order", () => {
+    const plan = buildSuggestedItinerary(
+      ["Leshan", "Jiuzhaigou", "Chengdu"],
+      "family"
+    );
+    expect(plan.itinerary.map(stop => stop.id)).toEqual([
+      "arrival",
+      "Chengdu",
+      "Jiuzhaigou",
+      "Leshan",
+      "departure",
+    ]);
+    expect(plan.recommendedDays).toBe(9);
+    expect(plan.itinerary.reduce((days, stop) => days + stop.days, 0)).toBe(
+      plan.recommendedDays
+    );
+    expect(plan.itinerary[0].startDay).toBe(1);
+    expect(plan.itinerary.at(-1)?.title).toContain("Chengdu airport");
+  });
+  it("recommends the default family selections with realistic individual durations", () => {
+    const plan = buildSuggestedItinerary(
+      defaultTrip.destinations,
+      "family"
+    );
+    expect(plan.recommendedDays).toBe(6);
+    expect(
+      plan.itinerary.map(stop => [stop.id, stop.days])
+    ).toEqual([
+      ["arrival", 1],
+      ["Chengdu", 1],
+      ["Panda Base", 1],
+      ["Qingcheng & Dujiangyan", 2],
+      ["departure", 1],
+    ]);
+  });
+  it("includes arrival and departure even before a visitor picks a place", () => {
+    const plan = buildSuggestedItinerary([], "family");
+    expect(plan.recommendedDays).toBe(2);
+    expect(plan.itinerary.map(stop => stop.id)).toEqual([
+      "arrival",
+      "departure",
+    ]);
+  });
+  it("adds a recovery day for a senior traveller on an active scenic route", () => {
+    const plan = buildSuggestedItinerary(
+      ["Qingcheng & Dujiangyan"],
+      "multigeneration",
+      1
+    );
+    expect(plan.recommendedDays).toBe(5);
+    expect(plan.itinerary.map(stop => stop.id)).toContain("recovery");
+  });
+  it("pads a long-stay plan with flexible base days up to 28 days", () => {
+    const plan = buildSuggestedItinerary(["Panda Base"], "longstay");
+    expect(plan.recommendedDays).toBe(28);
+    expect(plan.itinerary.find(stop => stop.id === "flexible")?.days).toBe(25);
+    expect(plan.itinerary.reduce((days, stop) => days + stop.days, 0)).toBe(28);
   });
 });
 describe("planning input and contact boundaries", () => {

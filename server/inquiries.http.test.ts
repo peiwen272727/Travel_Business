@@ -29,7 +29,20 @@ suite("isolated full-stack HTTP travel enquiries", () => {
     const admin = client("ADMIN");
     const ordinary = client("USER");
     const input = {
-      config: defaultTrip,
+      config: {
+        ...defaultTrip,
+        destinations: ["Leshan", "Jiuzhaigou"] as ("Leshan" | "Jiuzhaigou")[],
+        recommendedDays: 1,
+        itinerary: [
+          {
+            id: "Leshan" as const,
+            title: "Untrusted client itinerary",
+            startDay: 1,
+            days: 1,
+            summary: "This should be replaced by the server.",
+          },
+        ],
+      },
       name: "Isolated HTTP Family",
       country: "Singapore",
       email: "isolated@example.test",
@@ -55,7 +68,15 @@ suite("isolated full-stack HTTP travel enquiries", () => {
     expect(saved?.name).toBe(input.name);
     expect(saved?.estimate.total).toBe(640);
     expect(saved?.estimate.sample).toBe(true);
-    expect(saved?.config).toEqual(defaultTrip);
+    expect(saved?.config.destinations).toEqual(["Leshan", "Jiuzhaigou"]);
+    expect(saved?.config.recommendedDays).toBe(8);
+    expect(saved?.config.itinerary.map(stop => stop.id)).toEqual([
+      "arrival",
+      "Jiuzhaigou",
+      "Leshan",
+      "departure",
+    ]);
+    expect(saved?.config.itinerary[0].title).toBe("Arrive in Chengdu");
     await admin.inquiries.update.mutate({
       id: receipt.id,
       status: "contacted",

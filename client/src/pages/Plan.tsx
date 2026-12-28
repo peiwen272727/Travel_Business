@@ -11,11 +11,16 @@ import {
   MessageCircle,
   ShieldCheck,
   ChevronDown,
+  MapPin,
 } from "lucide-react";
 import { Layout } from "@/components/Site";
 import { trpc } from "@/lib/trpc";
+import { destinations as attractionCards } from "@/lib/content";
 import {
   defaultTrip,
+  destinationOptions,
+  DESTINATION_IDS,
+  buildSuggestedItinerary,
   services,
   accommodationTypes,
   calculateEstimate,
@@ -26,6 +31,7 @@ import {
   BUSINESS_EMAIL,
   type TripConfig,
   type ServiceId,
+  type DestinationId,
 } from "@shared/travel";
 
 function initialTrip(): TripConfig {
@@ -40,12 +46,16 @@ function initialTrip(): TripConfig {
   ].includes(q.get("profile") ?? "")
     ? (q.get("profile") as TripConfig["profile"])
     : "family";
-  const days = Math.min(
-    45,
-    Math.max(1, Number(q.get("days")) || (profile === "longstay" ? 28 : 7))
-  );
   const adults = Math.min(20, Math.max(1, Number(q.get("adults")) || 2));
   const destination = q.get("destination");
+  const selectedDestinations: DestinationId[] =
+    destination && DESTINATION_IDS.includes(destination as DestinationId)
+      ? [destination as DestinationId]
+      : [...defaultTrip.destinations];
+  const suggested = buildSuggestedItinerary(selectedDestinations, profile, 0);
+  const days = q.has("days")
+    ? Math.min(45, Math.max(1, Number(q.get("days")) || 1))
+    : suggested.recommendedDays;
   return {
     ...defaultTrip,
     profile,
@@ -58,23 +68,20 @@ function initialTrip(): TripConfig {
     accommodation: profile === "longstay" ? "apartment" : "4star",
     guideDays: Math.min(days, 3),
     transportDays: Math.min(days, 3),
-    destinations:
-      destination &&
-      [
-        "Chengdu",
-        "Panda Base",
-        "Qingcheng & Dujiangyan",
-        "Jiuzhaigou",
-        "Leshan",
-      ].includes(destination)
-        ? [destination as TripConfig["destinations"][number]]
-        : [...defaultTrip.destinations],
+    destinations: selectedDestinations,
+    recommendedDays: suggested.recommendedDays,
+    itinerary: suggested.itinerary,
     services: [...defaultTrip.services],
     stayPreferences: [],
   };
 }
 export default function Plan() {
   const [config, setConfig] = useState<TripConfig>(initialTrip);
+  const [daysCustomized, setDaysCustomized] = useState(() =>
+    new URLSearchParams(
+      typeof window !== "undefined" ? window.location.search : ""
+    ).has("days")
+  );
   const [step, setStep] = useState(0);
   const [contact, setContact] = useState({
     name: "",
@@ -103,6 +110,57 @@ export default function Plan() {
   });
   const change = <K extends keyof TripConfig>(key: K, value: TripConfig[K]) =>
     setConfig(c => ({ ...c, [key]: value }));
+  const toggleDestination = (destination: DestinationId) =>
+    setConfig(c => {
+      const destinations = c.destinations.includes(destination)
+        ? c.destinations.filter(id => id !== destination)
+        : [...c.destinations, destination];
+      const suggested = buildSuggestedItinerary(
+        destinations,
+        c.profile,
+        c.seniors
+      );
+      return {
+        ...c,
+        destinations,
+        ...suggested,
+        ...(daysCustomized
+          ? {}
+          : {
+              days: suggested.recommendedDays,
+              guideDays: Math.min(c.guideDays, suggested.recommendedDays),
+              transportDays: Math.min(c.transportDays, suggested.recommendedDays),
+            }),
+      };
+    });
+  const changeProfile = (profile: TripConfig["profile"]) => {
+    setDaysCustomized(false);
+    setConfig(c => {
+      const suggested = buildSuggestedItinerary(
+        c.destinations,
+        profile,
+        c.seniors
+      );
+      return {
+        ...c,
+        profile,
+        ...suggested,
+        days: suggested.recommendedDays,
+        guideDays: Math.min(c.guideDays, suggested.recommendedDays),
+        transportDays: Math.min(c.transportDays, suggested.recommendedDays),
+        ...(profile === "longstay" ? { accommodation: "apartment" } : {}),
+      };
+    });
+  };
+  const useRecommendedDays = () => {
+    setDaysCustomized(false);
+    setConfig(c => ({
+      ...c,
+      days: c.recommendedDays,
+      guideDays: Math.min(c.guideDays, c.recommendedDays),
+      transportDays: Math.min(c.transportDays, c.recommendedDays),
+    }));
+  };
   const toggleService = (s: ServiceId) =>
     change(
       "services",
@@ -157,24 +215,47 @@ export default function Plan() {
         value={config[key]}
         onChange={e => {
           const n = Math.max(min, Math.min(max, Number(e.target.value) || min));
-          setConfig(c => ({
-            ...c,
-            [key]: n,
-            ...(key === "children"
-              ? {
-                  childAges: Array.from(
-                    { length: n },
-                    (_, i) => c.childAges[i] ?? 8
-                  ),
-                }
-              : {}),
-            ...(key === "days"
-              ? {
-                  guideDays: Math.min(n, c.guideDays),
-                  transportDays: Math.min(n, c.transportDays),
-                }
-              : {}),
-          }));
+          if (key === "days") setDaysCustomized(true);
+          setConfig(c => {
+            const next = {
+              ...c,
+              [key]: n,
+              ...(key === "adults" ? { seniors: Math.min(n, c.seniors) } : {}),
+              ...(key === "children"
+                ? {
+                    childAges: Array.from(
+                      { length: n },
+                      (_, i) => c.childAges[i] ?? 8
+                    ),
+                  }
+                : {}),
+              ...(key === "days"
+                ? {
+                    guideDays: Math.min(n, c.guideDays),
+                    transportDays: Math.min(n, c.transportDays),
+                  }
+                : {}),
+            };
+            if (key !== "seniors" && key !== "adults") return next;
+            const seniors = key === "seniors" ? n : next.seniors;
+            const suggested = buildSuggestedItinerary(
+              c.destinations,
+              c.profile,
+              seniors
+            );
+            return {
+              ...next,
+              seniors,
+              ...suggested,
+              ...(daysCustomized
+                ? {}
+                : {
+                    days: suggested.recommendedDays,
+                    guideDays: Math.min(c.guideDays, suggested.recommendedDays),
+                    transportDays: Math.min(c.transportDays, suggested.recommendedDays),
+                  }),
+            };
+          });
         }}
       />
       {help && <small>{help}</small>}
@@ -337,15 +418,7 @@ export default function Plan() {
                             ? "kind-option selected"
                             : "kind-option"
                         }
-                        onClick={() =>
-                          setConfig(c => ({
-                            ...c,
-                            profile: v as TripConfig["profile"],
-                            ...(v === "longstay"
-                              ? { days: 28, accommodation: "apartment" }
-                              : {}),
-                          }))
-                        }
+                        onClick={() => changeProfile(v as TripConfig["profile"])}
                       >
                         <strong>{t}</strong>
                         <small>{d}</small>
@@ -431,41 +504,101 @@ export default function Plan() {
                       </div>
                     </div>
                   )}
-                  <div className="field">
-                    <span>Places you’re curious about</span>
-                    <div className="choice-chips">
-                      {[
-                        "Chengdu",
-                        "Panda Base",
-                        "Qingcheng & Dujiangyan",
-                        "Jiuzhaigou",
-                        "Leshan",
-                      ].map(d => (
-                        <button
-                          type="button"
-                          key={d}
-                          className={
-                            config.destinations.includes(d as any)
-                              ? "selected"
-                              : ""
-                          }
-                          onClick={() =>
-                            change(
-                              "destinations",
-                              config.destinations.includes(d as any)
-                                ? config.destinations.filter(x => x !== d)
-                                : [...config.destinations, d as any]
-                            )
-                          }
-                        >
-                          {config.destinations.includes(d as any) && (
-                            <Check size={13} />
-                          )}{" "}
-                          {d}
-                        </button>
-                      ))}
+                  <section className="destination-planner" aria-labelledby="destination-picker-title">
+                    <div className="destination-planner-heading">
+                      <div>
+                        <span className="field-label" id="destination-picker-title">
+                          Places you’re curious about
+                        </span>
+                        <p>Select any places — we’ll connect them into a Chengdu round-trip.</p>
+                      </div>
+                      <span className="destination-count">
+                        {config.destinations.length} selected
+                      </span>
                     </div>
-                  </div>
+                    <div className="destination-picker" role="group" aria-label="Choose Sichuan attractions">
+                      {destinationOptions.map(place => {
+                        const selected = config.destinations.includes(place.id);
+                        const photo = attractionCards.find(card => card.id === place.id);
+                        return (
+                          <button
+                            type="button"
+                            key={place.id}
+                            aria-pressed={selected}
+                            className={`destination-pick ${selected ? "selected" : ""}`}
+                            onClick={() => toggleDestination(place.id)}
+                          >
+                            <span className="destination-thumb">
+                              {photo ? (
+                                <img src={photo.image} alt="" />
+                              ) : (
+                                <MapPin size={23} aria-hidden="true" />
+                              )}
+                              <span className="destination-check">
+                                {selected && <Check size={13} />}
+                              </span>
+                            </span>
+                            <span className="destination-pick-copy">
+                              <small>{place.place}</small>
+                              <strong>{place.name}</strong>
+                              <span>{place.description}</span>
+                              <em>{place.recommendedDays} {place.recommendedDays === 1 ? "day" : "days"} suggested</em>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <section className="itinerary-preview" aria-live="polite" aria-label="Suggested route">
+                    <div className="itinerary-preview-heading">
+                      <div>
+                        <span className="eyebrow">BUILT FROM YOUR PICKS</span>
+                        <h3>Your suggested route</h3>
+                        <p>Ordered with arrival and departure in Chengdu.</p>
+                      </div>
+                      <div className="suggested-days-badge">
+                        <strong>{config.recommendedDays}</strong>
+                        <span>days suggested</span>
+                      </div>
+                    </div>
+                    <ol className="route-preview-list">
+                      {config.itinerary.map(stop => (
+                        <li key={`${stop.id}-${stop.startDay}`}>
+                          <span className="route-preview-days">
+                            {stop.days === 1
+                              ? `Day ${stop.startDay}`
+                              : `Days ${stop.startDay}–${stop.startDay + stop.days - 1}`}
+                          </span>
+                          <span className="route-preview-dot" />
+                          <span className="route-preview-copy">
+                            <strong>{stop.title}</strong>
+                            <small>{stop.summary}</small>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                    <div className={`route-fit ${config.days === config.recommendedDays ? "matched" : "adjusted"}`}>
+                      <div>
+                        <span className="eyebrow">YOUR CURRENT TRIP</span>
+                        <strong>{config.days} days</strong>
+                        <p>
+                          {config.days === config.recommendedDays
+                            ? "Your trip length matches the suggested route."
+                            : config.days < config.recommendedDays
+                              ? `This is ${config.recommendedDays - config.days} day(s) shorter than the route recommendation.`
+                              : `${config.days - config.recommendedDays} extra day(s) for rest or time at your own pace.`}
+                        </p>
+                      </div>
+                      {config.days !== config.recommendedDays && (
+                        <button type="button" className="button outline" onClick={useRecommendedDays}>
+                          Use {config.recommendedDays} days
+                        </button>
+                      )}
+                    </div>
+                    {config.destinations.length === 0 && (
+                      <p className="route-empty-note">Choose one or more places above to build a sightseeing route.</p>
+                    )}
+                  </section>
                   {config.destinations.includes("Jiuzhaigou") && (
                     <div className="inline-info">
                       <Info size={17} />
@@ -653,6 +786,18 @@ export default function Plan() {
               )}
               {step === 2 && (
                 <>
+                  <section className="review-route-summary">
+                    <div>
+                      <span className="eyebrow">YOUR PLAN SO FAR</span>
+                      <h3>Suggested route</h3>
+                      <p>
+                        {config.itinerary.map(stop => stop.title).join(" → ")}
+                      </p>
+                    </div>
+                    <strong>
+                      {config.days} days chosen · {config.recommendedDays} suggested
+                    </strong>
+                  </section>
                   <div className="form-grid">
                     <label className="field">
                       <span>Your name *</span>
@@ -856,7 +1001,8 @@ export default function Plan() {
             <div>
               <strong>Chengdu → Sichuan → Chengdu</strong>
               <span>
-                {config.days} days · {config.adults + config.children}{" "}
+                {config.days} days · {config.recommendedDays} suggested ·{" "}
+                {config.adults + config.children}{" "}
                 travellers · {config.rooms} room(s)
               </span>
             </div>

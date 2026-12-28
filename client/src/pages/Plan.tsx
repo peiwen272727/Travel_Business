@@ -2,17 +2,17 @@ import { useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   ArrowRight,
-  ArrowLeft,
   Check,
   CheckCircle2,
-  Plane,
+  ChevronDown,
   Info,
   Loader2,
-  MessageCircle,
-  ShieldCheck,
-  ChevronDown,
   MapPin,
+  MessageCircle,
+  Plane,
+  ShieldCheck,
   ShoppingCart,
+  X,
 } from "lucide-react";
 import { Layout } from "@/components/Site";
 import { trpc } from "@/lib/trpc";
@@ -35,6 +35,7 @@ import {
   type ServiceId,
   type DestinationId,
 } from "@shared/travel";
+
 function unselectedTripDays(profile: TripConfig["profile"]) {
   return profile === "longstay" ? 28 : defaultTrip.days;
 }
@@ -43,12 +44,9 @@ function initialTrip(): TripConfig {
   const q = new URLSearchParams(
     typeof window !== "undefined" ? window.location.search : ""
   );
-  const profile = [
-    "family",
-    "multigeneration",
-    "longstay",
-    "explorer",
-  ].includes(q.get("profile") ?? "")
+  const profile = ["family", "multigeneration", "longstay", "explorer"].includes(
+    q.get("profile") ?? ""
+  )
     ? (q.get("profile") as TripConfig["profile"])
     : "family";
   const adults = Math.min(20, Math.max(1, Number(q.get("adults")) || 2));
@@ -78,10 +76,11 @@ function initialTrip(): TripConfig {
     destinations: selectedDestinations,
     recommendedDays: suggested.recommendedDays,
     itinerary: suggested.itinerary,
-    services: [...defaultTrip.services],
+    services: [],
     stayPreferences: [],
   };
 }
+
 export default function Plan() {
   const [config, setConfig] = useState<TripConfig>(initialTrip);
   const [daysCustomized, setDaysCustomized] = useState(() =>
@@ -89,7 +88,6 @@ export default function Plan() {
       typeof window !== "undefined" ? window.location.search : ""
     ).has("days")
   );
-  const [step, setStep] = useState(0);
   const [contact, setContact] = useState({
     name: "",
     country: "Singapore",
@@ -103,8 +101,10 @@ export default function Plan() {
   const [errors, setErrors] = useState<string[]>([]);
   const [reference, setReference] = useState("");
   const id = useRef(crypto.randomUUID());
+  const contactRef = useRef<HTMLElement | null>(null);
   const estimate = calculateEstimate(config);
   const groupPriceReferences = calculateGroupPriceReferences(config);
+  const basketCount = config.destinations.length + config.services.length;
   const mutation = trpc.inquiries.create.useMutation({
     onSuccess: r => {
       setReference(r.reference);
@@ -116,8 +116,10 @@ export default function Plan() {
           "Your request could not be saved. Please retry or contact us on WhatsApp.",
       ]),
   });
+
   const change = <K extends keyof TripConfig>(key: K, value: TripConfig[K]) =>
     setConfig(c => ({ ...c, [key]: value }));
+
   const toggleDestination = (destination: DestinationId) =>
     setConfig(c => {
       const destinations = c.destinations.includes(destination)
@@ -145,6 +147,7 @@ export default function Plan() {
             }),
       };
     });
+
   const changeProfile = (profile: TripConfig["profile"]) => {
     setDaysCustomized(false);
     setConfig(c => {
@@ -168,6 +171,7 @@ export default function Plan() {
       };
     });
   };
+
   const useRecommendedDays = () => {
     setDaysCustomized(false);
     setConfig(c => ({
@@ -177,37 +181,48 @@ export default function Plan() {
       transportDays: Math.min(c.transportDays, c.recommendedDays),
     }));
   };
-  const toggleService = (s: ServiceId) =>
-    change(
-      "services",
-      config.services.includes(s)
-        ? config.services.filter(v => v !== s)
-        : [...config.services, s]
-    );
-  const next = () => {
-    const parsed = tripSchema.safeParse(config);
-    if (!parsed.success) {
-      setErrors(parsed.error.issues.map(i => i.message));
-      return;
-    }
-    setErrors([]);
-    setStep(s => Math.min(2, s + 1));
-    window.scrollTo({ top: 170, behavior: "smooth" });
-  };
+
+  const toggleService = (service: ServiceId) =>
+    setConfig(c => {
+      const adding = !c.services.includes(service);
+      const nextServices = adding
+        ? [...c.services, service]
+        : c.services.filter(value => value !== service);
+      return {
+        ...c,
+        services: nextServices,
+        ...(adding && service === "guide" && c.guideDays === 0
+          ? { guideDays: Math.min(c.days, 3) }
+          : {}),
+        ...(adding && service === "transport" && c.transportDays === 0
+          ? { transportDays: Math.min(c.days, 3) }
+          : {}),
+      };
+    });
+
+  const scrollToContact = () =>
+    contactRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const p = inquirySchema.safeParse({
+    const parsed = tripSchema.safeParse(config);
+    if (!parsed.success) {
+      setErrors(parsed.error.issues.map(issue => issue.message));
+      return;
+    }
+    const inquiry = inquirySchema.safeParse({
       ...contact,
       config,
       submissionId: id.current,
     });
-    if (!p.success) {
-      setErrors(p.error.issues.map(i => i.message));
+    if (!inquiry.success) {
+      setErrors(inquiry.error.issues.map(issue => issue.message));
       return;
     }
     setErrors([]);
-    mutation.mutate(p.data);
+    mutation.mutate(inquiry.data);
   };
+
   const numberField = (
     label: string,
     key:
@@ -268,8 +283,8 @@ export default function Plan() {
               seniors,
               ...suggested,
               ...(daysCustomized
-                  ? {}
-                  : {
+                ? {}
+                : {
                     days: suggestedDays,
                     guideDays: Math.min(c.guideDays, suggestedDays),
                     transportDays: Math.min(c.transportDays, suggestedDays),
@@ -281,6 +296,7 @@ export default function Plan() {
       {help && <small>{help}</small>}
     </label>
   );
+
   if (reference)
     return (
       <Layout>
@@ -316,9 +332,9 @@ export default function Plan() {
               Copy reference
             </button>
           </div>
-          {errors.map(t => (
-            <p key={t} role="status">
-              {t}
+          {errors.map(message => (
+            <p key={message} role="status">
+              {message}
             </p>
           ))}
           <div className="success-actions">
@@ -351,812 +367,429 @@ export default function Plan() {
         </section>
       </Layout>
     );
+
   return (
     <Layout>
-      <div className="wrap planner-intro">
+      <div className="wrap planner-intro shop-intro">
         <span className="eyebrow">YOUR SICHUAN STARTS HERE</span>
-        <h1>Let’s make room for your kind of trip.</h1>
+        <h1>Build your trip as you browse.</h1>
         <p>
-          Add the places you want to visit. Once you’ve picked, see your route,
-          suggested days and sample budgets for different group sizes.
+          Add places and travel services to your basket in any order. Your
+          Chengdu round-trip plan and sample budget update as you go.
         </p>
       </div>
-      <div className="wrap planner-layout">
-        <div>
-          <div className="planner-steps">
-            {[
-              "Your people & pace",
-              "Choose your services",
-              "Send your request",
-            ].map((s, i) => (
-              <button
-                key={s}
-                className={i === step ? "current" : i < step ? "complete" : ""}
-                onClick={() => {
-                  if (i < step) {
-                    setStep(i);
-                    setErrors([]);
-                  } else if (i === step + 1) next();
-                }}
-              >
-                <span>{i < step ? <Check size={13} /> : i + 1}</span>
-                {s}
-              </button>
-            ))}
-          </div>
-          <form onSubmit={submit} className="planner-form">
-            <div className="form-section">
-              <span className="eyebrow">STEP {step + 1} OF 3</span>
-              <h2>
-                {
-                  [
-                    "Who’s coming along?",
-                    "A little help, your way.",
-                    "Let’s talk about your plan.",
-                  ][step]
-                }
-              </h2>
-              <p>
-                {
-                  [
-                    "Start with the people, the dates and the pace.",
-                    "Select only the services you would like us to plan.",
-                    "We’ll use these details only to follow up on this travel request.",
-                  ][step]
-                }
-              </p>
-              {step === 0 && (
-                <>
-                  <div className="trip-kind-grid">
-                    {[
-                      [
-                        "family",
-                        "Family holiday",
-                        "Children, curiosity & easy afternoons",
-                      ],
-                      [
-                        "multigeneration",
-                        "Multi-generation",
-                        "Comfort for every generation",
-                      ],
-                      [
-                        "longstay",
-                        "A longer stay",
-                        "A stable base, a slower rhythm",
-                      ],
-                      [
-                        "explorer",
-                        "Nature & discovery",
-                        "Big scenery with realistic travel days",
-                      ],
-                    ].map(([v, t, d]) => (
-                      <button
-                        type="button"
-                        key={v}
-                        className={
-                          config.profile === v
-                            ? "kind-option selected"
-                            : "kind-option"
-                        }
-                        onClick={() => changeProfile(v as TripConfig["profile"])}
-                      >
-                        <strong>{t}</strong>
-                        <small>{d}</small>
-                        {config.profile === v && <Check size={17} />}
-                      </button>
-                    ))}
-                  </div>
+
+      <div className="wrap planner-layout shop-layout">
+        <main className="shop-main">
+          <form onSubmit={submit} className="shop-form">
+            <details className="shop-panel shop-trip-settings">
+              <summary className="shop-trip-summary">
+                <span>
+                  <span className="shop-index">OPTIONAL TRIP DETAILS</span>
+                  <strong>Travellers, dates & pace</strong>
+                </span>
+                <span className="shop-summary-note">
+                  {config.adults + config.children} travellers · {config.days} days
+                </span>
+                <ChevronDown size={17} aria-hidden="true" />
+              </summary>
+              <div className="shop-trip-details">
+              <div className="trip-kind-grid shop-trip-kinds">
+                {[
+                  ["family", "Family holiday", "Children & easy afternoons"],
+                  ["multigeneration", "Multi-generation", "Comfort for every age"],
+                  ["longstay", "A longer stay", "A slower Sichuan base"],
+                  ["explorer", "Nature & discovery", "Big scenery, realistic days"],
+                ].map(([value, title, description]) => (
+                  <button
+                    type="button"
+                    key={value}
+                    className={
+                      config.profile === value
+                        ? "kind-option selected"
+                        : "kind-option"
+                    }
+                    onClick={() => changeProfile(value as TripConfig["profile"])}
+                  >
+                    <strong>{title}</strong>
+                    <small>{description}</small>
+                    {config.profile === value && <Check size={16} />}
+                  </button>
+                ))}
+              </div>
+              <div className="form-grid shop-details-grid">
+                <label className="field">
+                  <span>Arrival date <small>(optional)</small></span>
+                  <input
+                    type="date"
+                    value={config.startDate}
+                    min={new Date().toISOString().slice(0, 10)}
+                    onChange={e => change("startDate", e.target.value)}
+                  />
+                </label>
+                {numberField("Trip length · days", "days", 1, 45, "Includes arrival and departure.")}
+                {numberField("Adults · age 18+", "adults", 1, 20 - config.children, "Include senior travellers here.")}
+                {numberField("Children · under 18", "children", 0, 20 - config.adults)}
+                {numberField("Senior travellers", "seniors", 0, config.adults, "Included in adult count.")}
+                {numberField("Rooms / units", "rooms", 1, 10, "Room occupancy confirmed later.")}
+              </div>
+              {config.children > 0 && (
+                <div className="child-ages shop-child-ages">
+                  <span className="field-label">Children’s ages at travel</span>
                   <div className="form-grid">
-                    <label className="field">
-                      <span>
-                        Arrival date <small>(optional)</small>
-                      </span>
-                      <input
-                        type="date"
-                        value={config.startDate}
-                        min={new Date().toISOString().slice(0, 10)}
-                        onChange={e => change("startDate", e.target.value)}
-                      />
-                    </label>
-                    {numberField(
-                      "Trip length · days",
-                      "days",
-                      1,
-                      45,
-                      "Includes arrival and departure days."
-                    )}
-                    {numberField(
-                      "Adults · age 18+",
-                      "adults",
-                      1,
-                      20,
-                      "Include senior travellers here."
-                    )}
-                    {numberField("Children · under 18", "children", 0, 19)}
-                    {numberField(
-                      "Of the adults, how many seniors?",
-                      "seniors",
-                      0,
-                      config.adults,
-                      "For planning pace, not ticket eligibility."
-                    )}
-                    {numberField(
-                      "Rooms / accommodation units",
-                      "rooms",
-                      1,
-                      10,
-                      "Room occupancy is confirmed individually."
-                    )}
-                  </div>
-                  {config.children > 0 && (
-                    <div className="child-ages">
-                      <span className="field-label">
-                        Children’s ages at travel
-                      </span>
-                      <div className="form-grid">
-                        {config.childAges.map((age, i) => (
-                          <label className="field" key={i}>
-                            <span>Child {i + 1}</span>
-                            <input
-                              type="number"
-                              min="0"
-                              max="17"
-                              value={age}
-                              onChange={e =>
-                                change(
-                                  "childAges",
-                                  config.childAges.map((a, k) =>
-                                    k === i
-                                      ? Math.max(
-                                          0,
-                                          Math.min(
-                                            17,
-                                            Number(e.target.value) || 0
-                                          )
-                                        )
-                                      : a
-                                  )
-                                )
-                              }
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  <section className="destination-planner" aria-labelledby="destination-picker-title">
-                    <div className="destination-planner-heading">
-                      <div>
-                        <span className="field-label" id="destination-picker-title">
-                          Add places to your trip
-                        </span>
-                        <p>Choose cards to add or remove places. We’ll connect your picks into a Chengdu round-trip.</p>
-                      </div>
-                      <span className="destination-count">
-                        {config.destinations.length} in your trip
-                      </span>
-                    </div>
-                    <div className="destination-picker" role="group" aria-label="Choose Sichuan attractions">
-                      {destinationOptions.map(place => {
-                        const selected = config.destinations.includes(place.id);
-                        const photo = attractionCards.find(card => card.id === place.id);
-                        return (
-                          <button
-                            type="button"
-                            key={place.id}
-                            aria-pressed={selected}
-                            className={`destination-pick ${selected ? "selected" : ""}`}
-                            onClick={() => toggleDestination(place.id)}
-                          >
-                            <span className="destination-thumb">
-                              {photo ? (
-                                <img src={photo.image} alt="" />
-                              ) : (
-                                <MapPin size={23} aria-hidden="true" />
-                              )}
-                              <span className="destination-check">
-                                {selected && <Check size={13} />}
-                              </span>
-                            </span>
-                            <span className="destination-pick-copy">
-                              <small>{place.place}</small>
-                              <strong>{place.name}</strong>
-                              <span>{place.description}</span>
-                              <em className="destination-card-action">
-                                <span>{place.recommendedDays} {place.recommendedDays === 1 ? "day" : "days"} suggested</span>
-                                <span className="destination-add-label">
-                                  {selected ? "Added to trip" : "+ Add to trip"}
-                                </span>
-                              </em>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="trip-basket-summary" aria-live="polite">
-                      <div className="trip-basket-heading">
-                        <span className="eyebrow">YOUR TRIP BASKET</span>
-                        <strong>{config.destinations.length} {config.destinations.length === 1 ? "place" : "places"} added</strong>
-                      </div>
-                      {config.destinations.length > 0 ? (
-                        <div className="trip-basket-list">
-                          {destinationOptions
-                            .filter(place => config.destinations.includes(place.id))
-                            .map(place => (
-                              <span className="trip-basket-chip" key={place.id}>
-                                {place.name}
-                                <button
-                                  type="button"
-                                  aria-label={`Remove ${place.name} from your trip`}
-                                  onClick={() => toggleDestination(place.id)}
-                                >
-                                  ×
-                                </button>
-                              </span>
-                            ))}
-                        </div>
-                      ) : (
-                        <p>No places added yet. Select a photo card above to start your trip.</p>
-                      )}
-                    </div>
-                  </section>
-                  <section className="itinerary-preview" aria-live="polite" aria-label="Suggested route">
-                    <div className="itinerary-preview-heading">
-                      <div>
-                        <span className="eyebrow">BUILT FROM YOUR PICKS</span>
-                        <h3>Your suggested route</h3>
-                        <p>Ordered with arrival and departure in Chengdu.</p>
-                      </div>
-                      {config.destinations.length > 0 ? (
-                        <div className="suggested-days-badge">
-                          <strong>{config.recommendedDays}</strong>
-                          <span>days suggested</span>
-                        </div>
-                      ) : (
-                        <span className="route-pending">Choose places first</span>
-                      )}
-                    </div>
-                    {config.destinations.length > 0 ? (
-                      <>
-                        <ol className="route-preview-list">
-                          {config.itinerary.map(stop => (
-                            <li key={`${stop.id}-${stop.startDay}`}>
-                              <span className="route-preview-days">
-                                {stop.days === 1
-                                  ? `Day ${stop.startDay}`
-                                  : `Days ${stop.startDay}–${stop.startDay + stop.days - 1}`}
-                              </span>
-                              <span className="route-preview-dot" />
-                              <span className="route-preview-copy">
-                                <strong>{stop.title}</strong>
-                                <small>{stop.summary}</small>
-                              </span>
-                            </li>
-                          ))}
-                        </ol>
-                        <div className={`route-fit ${config.days === config.recommendedDays ? "matched" : "adjusted"}`}>
-                          <div>
-                            <span className="eyebrow">YOUR CURRENT TRIP</span>
-                            <strong>{config.days} days</strong>
-                            <p>
-                              {config.days === config.recommendedDays
-                                ? "Your trip length matches the suggested route."
-                                : config.days < config.recommendedDays
-                                  ? `This is ${config.recommendedDays - config.days} day(s) shorter than the route recommendation.`
-                                  : `${config.days - config.recommendedDays} extra day(s) for rest or time at your own pace.`}
-                            </p>
-                          </div>
-                          {config.days !== config.recommendedDays && (
-                            <button type="button" className="button outline" onClick={useRecommendedDays}>
-                              Use {config.recommendedDays} days
-                            </button>
-                          )}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="route-empty-note">
-                        Your route will appear here after you add one or more places. Chengdu airport arrival and departure are included automatically.
-                      </p>
-                    )}
-                  </section>
-                  {config.destinations.includes("Jiuzhaigou") && (
-                    <div className="inline-info">
-                      <Info size={17} />
-                      <p>
-                        Jiuzhaigou is a higher-altitude journey with significant
-                        walking. We’ll discuss suitability and transport before
-                        confirming a route.
-                      </p>
-                    </div>
-                  )}
-                  {config.profile === "longstay" && (
-                    <div className="inline-info">
-                      <Info size={17} />
-                      <p>
-                        For a stay around one month, check your passport’s entry
-                        permission and exact allowed duration. A planning
-                        request does not guarantee visa-free eligibility.
-                      </p>
-                    </div>
-                  )}
-                </>
-              )}
-              {step === 1 && (
-                <>
-                  <div className="service-options">
-                    {services.map(s => (
-                      <label
-                        key={s.id}
-                        className={`service-option ${config.services.includes(s.id) ? "selected" : ""}`}
-                      >
+                    {config.childAges.map((age, index) => (
+                      <label className="field" key={index}>
+                        <span>Child {index + 1}</span>
                         <input
-                          type="checkbox"
-                          checked={config.services.includes(s.id)}
-                          onChange={() => toggleService(s.id)}
-                        />
-                        <span className="custom-check">
-                          {config.services.includes(s.id) && (
-                            <Check size={13} />
-                          )}
-                        </span>
-                        <span>
-                          <strong>{s.label}</strong>
-                          <small>{s.description}</small>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                  {(config.services.includes("guide") ||
-                    config.services.includes("transport")) && (
-                    <div className="form-grid option-details">
-                      {config.services.includes("guide") && (
-                        <>
-                          {numberField(
-                            "Days with a guide",
-                            "guideDays",
-                            1,
-                            config.days
-                          )}
-                          <label className="field">
-                            <span>Guide language</span>
-                            <select
-                              value={config.language}
-                              onChange={e =>
-                                change(
-                                  "language",
-                                  e.target.value as TripConfig["language"]
-                                )
-                              }
-                            >
-                              <option>English</option>
-                              <option>Mandarin</option>
-                            </select>
-                          </label>
-                        </>
-                      )}
-                      {config.services.includes("transport") && (
-                        <>
-                          {numberField(
-                            "Days with private transport",
-                            "transportDays",
-                            1,
-                            config.days
-                          )}
-                          <label className="field">
-                            <span>Vehicle preference</span>
-                            <select
-                              value={config.vehicle}
-                              onChange={e =>
-                                change(
-                                  "vehicle",
-                                  e.target.value as TripConfig["vehicle"]
-                                )
-                              }
-                            >
-                              <option value="auto">
-                                Recommend for our group
-                              </option>
-                              <option value="5">5-seat vehicle</option>
-                              <option value="7">7-seat vehicle</option>
-                              <option value="15">15-seat vehicle</option>
-                              <option value="multiple">
-                                Multiple vehicles / up to 20 travellers
-                              </option>
-                            </select>
-                            <small>
-                              Seats, luggage and routing are confirmed by our
-                              team.
-                            </small>
-                          </label>
-                        </>
-                      )}
-                    </div>
-                  )}
-                  {config.services.includes("stay") && (
-                    <div className="stay-options">
-                      <h3>What kind of stay feels right?</h3>
-                      <label className="field">
-                        <span>Accommodation style</span>
-                        <select
-                          value={config.accommodation}
+                          type="number"
+                          min="0"
+                          max="17"
+                          value={age}
                           onChange={e =>
                             change(
-                              "accommodation",
-                              e.target.value as TripConfig["accommodation"]
+                              "childAges",
+                              config.childAges.map((current, position) =>
+                                position === index
+                                  ? Math.max(0, Math.min(17, Number(e.target.value) || 0))
+                                  : current
+                              )
                             )
                           }
-                        >
-                          {accommodationTypes.map(t => (
-                            <option value={t.id} key={t.id}>
-                              {t.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="choice-chips">
-                        {[
-                          ["kitchen", "Kitchen"],
-                          ["lift", "Lift / step-light access"],
-                          ["quiet", "Quiet location"],
-                          ["laundry", "Laundry"],
-                          ["familyroom", "Family room"],
-                          ["nearshops", "Near shops"],
-                        ].map(([v, t]) => (
-                          <button
-                            type="button"
-                            key={v}
-                            className={
-                              config.stayPreferences.includes(v as any)
-                                ? "selected"
-                                : ""
-                            }
-                            onClick={() =>
-                              change(
-                                "stayPreferences",
-                                config.stayPreferences.includes(v as any)
-                                  ? config.stayPreferences.filter(x => x !== v)
-                                  : [...config.stayPreferences, v as any]
-                              )
-                            }
-                          >
-                            {config.stayPreferences.includes(v as any) && (
-                              <Check size={13} />
-                            )}{" "}
-                            {t}
-                          </button>
-                        ))}
-                      </div>
-                      <p className="fine-print">
-                        Preferences guide our search, not a promise of available
-                        properties. {config.days - 1} nights × {config.rooms}{" "}
-                        room(s) in this estimate.
-                      </p>
-                    </div>
-                  )}
-                  <div className="inline-info">
-                    <Info size={17} />
-                    <p>
-                      All rates are sample planning figures. Rail and tickets
-                      are allowances; child discounts, seasonal prices, vehicle
-                      type and real accommodation rates are confirmed later.
-                      International flights are excluded.
-                    </p>
-                  </div>
-                </>
-              )}
-              {step === 2 && (
-                <>
-                  <section className="review-route-summary">
-                    <div>
-                      <span className="eyebrow">YOUR PLAN SO FAR</span>
-                      <h3>Suggested route</h3>
-                      <p>
-                        {config.itinerary.map(stop => stop.title).join(" → ")}
-                      </p>
-                    </div>
-                    <strong>
-                      {config.days} days chosen · {config.recommendedDays} suggested
-                    </strong>
-                  </section>
-                  <div className="form-grid">
-                    <label className="field">
-                      <span>Your name *</span>
-                      <input
-                        autoComplete="name"
-                        value={contact.name}
-                        onChange={e =>
-                          setContact(c => ({ ...c, name: e.target.value }))
-                        }
-                        placeholder="How should we call you?"
-                        maxLength={100}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Where are you travelling from? *</span>
-                      <select
-                        value={contact.country}
-                        onChange={e =>
-                          setContact(c => ({ ...c, country: e.target.value }))
-                        }
-                      >
-                        <option>Singapore</option>
-                        <option>Malaysia</option>
-                        <option>Indonesia</option>
-                        <option>Thailand</option>
-                        <option>Australia</option>
-                        <option>New Zealand</option>
-                        <option>United Kingdom</option>
-                        <option>Other</option>
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>Email</span>
-                      <input
-                        type="email"
-                        autoComplete="email"
-                        value={contact.email}
-                        onChange={e =>
-                          setContact(c => ({ ...c, email: e.target.value }))
-                        }
-                        placeholder="you@example.com"
-                      />
-                    </label>
-                    <label className="field">
-                      <span>WhatsApp · include country code</span>
-                      <input
-                        type="tel"
-                        autoComplete="tel"
-                        value={contact.whatsapp}
-                        onChange={e =>
-                          setContact(c => ({ ...c, whatsapp: e.target.value }))
-                        }
-                        placeholder="+65 …"
-                        maxLength={30}
-                      />
-                    </label>
-                  </div>
-                  <p className="fine-print">
-                    Please provide an email or WhatsApp number so we can reply.
-                  </p>
-                  <details className="optional-contact">
-                    <summary>
-                      Instagram or Facebook{" "}
-                      <span>
-                        optional <ChevronDown size={14} />
-                      </span>
-                    </summary>
-                    <div className="form-grid">
-                      <label className="field">
-                        <span>Instagram username</span>
-                        <input
-                          value={contact.instagram}
-                          onChange={e =>
-                            setContact(c => ({
-                              ...c,
-                              instagram: e.target.value,
-                            }))
-                          }
-                          placeholder="@yourusername"
-                          maxLength={30}
                         />
                       </label>
-                      <label className="field">
-                        <span>Facebook profile URL</span>
-                        <input
-                          value={contact.facebook}
-                          onChange={e =>
-                            setContact(c => ({
-                              ...c,
-                              facebook: e.target.value,
-                            }))
-                          }
-                          placeholder="https://www.facebook.com/…"
-                          maxLength={250}
-                        />
-                      </label>
-                    </div>
-                  </details>
-                  <label className="field">
-                    <span>Anything else that would make this trip yours?</span>
-                    <textarea
-                      value={contact.notes}
-                      onChange={e =>
-                        setContact(c => ({ ...c, notes: e.target.value }))
-                      }
-                      rows={5}
-                      maxLength={3000}
-                      placeholder="A slower pace, mild food, room preferences, a special occasion… Please don’t include sensitive documents or medical records."
-                    />
-                  </label>
-                  <label className="consent">
-                    <input
-                      type="checkbox"
-                      checked={contact.consent}
-                      onChange={e =>
-                        setContact(c => ({ ...c, consent: e.target.checked }))
-                      }
-                    />
-                    <span>
-                      I agree that Nano Travel Planning may save my request and
-                      contact me about this trip using my provided details. I
-                      have read the{" "}
-                      <Link href="/privacy" target="_blank">
-                        privacy & contact notice
-                      </Link>
-                      .
-                    </span>
-                  </label>
-                  <div className="inline-info">
-                    <ShieldCheck size={18} />
-                    <p>
-                      No payment, no reservation yet. We’ll confirm your
-                      itinerary, availability and final quote in a conversation.
-                    </p>
+                    ))}
                   </div>
-                </>
-              )}
-              {errors.length > 0 && (
-                <div className="form-errors" role="alert">
-                  {Array.from(new Set(errors)).map(e => (
-                    <p key={e}>{e}</p>
-                  ))}
                 </div>
               )}
-              <div className="form-actions">
-                {step > 0 ? (
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => {
-                      setStep(s => s - 1);
-                      setErrors([]);
-                    }}
-                  >
-                    <ArrowLeft size={17} />
-                    Back
-                  </button>
-                ) : (
-                  <span className="fine-print">
-                    Up to 20 travellers · Chengdu round trip
-                  </span>
-                )}
-                {step < 2 ? (
-                  <button
-                    type="button"
-                    className="button primary"
-                    onClick={next}
-                  >
-                    Continue <ArrowRight size={17} />
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    className="button primary"
-                    disabled={mutation.isPending}
-                  >
-                    {mutation.isPending ? (
-                      <>
-                        <Loader2 className="spin" size={18} />
-                        Saving your request…
-                      </>
-                    ) : (
-                      <>
-                        Send my travel request <ArrowUpRightIcon />
-                      </>
-                    )}
-                  </button>
-                )}
               </div>
-            </div>
+            </details>
+
+            <section className="shop-panel shop-catalog" aria-labelledby="place-catalog-title">
+              <div className="shop-section-heading">
+                <div>
+                  <span className="shop-index">01 · PLACES</span>
+                  <h2 id="place-catalog-title">Where would you like to go?</h2>
+                  <p>Add or remove destinations whenever you like; your route is rebuilt automatically.</p>
+                </div>
+                <span className="shop-summary-note">{config.destinations.length} selected</span>
+              </div>
+              <div className="shop-destination-grid" role="group" aria-label="Choose Sichuan attractions">
+                {destinationOptions.map(place => {
+                  const selected = config.destinations.includes(place.id);
+                  const photo = attractionCards.find(card => card.id === place.id);
+                  return (
+                    <article className={`shop-destination-card ${selected ? "selected" : ""}`} key={place.id}>
+                      <div className="shop-destination-image">
+                        {photo ? <img src={photo.image} alt="" /> : <MapPin size={24} aria-hidden="true" />}
+                        {selected && <span className="shop-image-check"><Check size={13} /></span>}
+                      </div>
+                      <div className="shop-product-copy">
+                        <span className="shop-card-kicker">{place.place}</span>
+                        <h3>{place.name}</h3>
+                        <p>{place.description}</p>
+                        <span className="shop-duration">Suggested visit · {place.recommendedDays} {place.recommendedDays === 1 ? "day" : "days"}</span>
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          className={`shop-add-button ${selected ? "added" : ""}`}
+                          onClick={() => toggleDestination(place.id)}
+                        >
+                          {selected ? <><Check size={15} /> Added · remove</> : <>Add place <span>+</span></>}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="shop-panel shop-catalog shop-service-catalog" aria-labelledby="service-catalog-title">
+              <div className="shop-section-heading">
+                <div>
+                  <span className="shop-index">02 · SERVICES</span>
+                  <h2 id="service-catalog-title">Choose the help you want</h2>
+                  <p>Only add what suits your trip. You can change your selections at any time.</p>
+                </div>
+                <span className="shop-summary-note">{config.services.length} selected</span>
+              </div>
+              <div className="shop-service-grid">
+                {services.map(service => {
+                  const selected = config.services.includes(service.id);
+                  const previewLine = calculateEstimate({ ...config, services: [service.id] }).lines[0];
+                  return (
+                    <article className={`shop-service-card ${selected ? "selected" : ""}`} key={service.id}>
+                      <button
+                        type="button"
+                        className="shop-service-pick"
+                        aria-pressed={selected}
+                        onClick={() => toggleService(service.id)}
+                      >
+                        <span className="shop-service-copy">
+                          <strong>{service.label}</strong>
+                          <small>{service.description}</small>
+                          <span className="shop-service-estimate">
+                            {previewLine ? `${money(previewLine.rate)} / ${previewLine.unit}` : "Sample planning rate"}
+                          </span>
+                        </span>
+                        <span className={`shop-add-button shop-service-action ${selected ? "added" : ""}`}>
+                          {selected ? <><Check size={14} /> Added</> : <>Add <span>+</span></>}
+                        </span>
+                      </button>
+                      {selected && (service.id === "guide" || service.id === "transport") && (
+                        <div className="shop-service-config form-grid">
+                          {service.id === "guide" && (
+                            <>
+                              {numberField("Guide days", "guideDays", 1, config.days)}
+                              <label className="field">
+                                <span>Guide language</span>
+                                <select value={config.language} onChange={e => change("language", e.target.value as TripConfig["language"])}>
+                                  <option>English</option>
+                                  <option>Mandarin</option>
+                                </select>
+                              </label>
+                            </>
+                          )}
+                          {service.id === "transport" && (
+                            <>
+                              {numberField("Private vehicle days", "transportDays", 1, config.days)}
+                              <label className="field">
+                                <span>Vehicle preference</span>
+                                <select value={config.vehicle} onChange={e => change("vehicle", e.target.value as TripConfig["vehicle"])}>
+                                  <option value="auto">Recommend for our group</option>
+                                  <option value="5">5-seat vehicle</option>
+                                  <option value="7">7-seat vehicle</option>
+                                  <option value="15">15-seat vehicle</option>
+                                  <option value="multiple">Multiple vehicles · up to 20</option>
+                                </select>
+                                <small>Seats, luggage and routing are confirmed by our team.</small>
+                              </label>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {selected && service.id === "stay" && (
+                        <div className="shop-service-config shop-stay-config">
+                          <label className="field">
+                            <span>Accommodation style</span>
+                            <select value={config.accommodation} onChange={e => change("accommodation", e.target.value as TripConfig["accommodation"])}>
+                              {accommodationTypes.map(type => <option value={type.id} key={type.id}>{type.label}</option>)}
+                            </select>
+                          </label>
+                          <div className="choice-chips">
+                            {[
+                              ["kitchen", "Kitchen"], ["lift", "Lift / step-light access"],
+                              ["quiet", "Quiet location"], ["laundry", "Laundry"],
+                              ["familyroom", "Family room"], ["nearshops", "Near shops"],
+                            ].map(([value, label]) => (
+                              <button
+                                type="button"
+                                key={value}
+                                className={config.stayPreferences.includes(value as TripConfig["stayPreferences"][number]) ? "selected" : ""}
+                                onClick={() => change(
+                                  "stayPreferences",
+                                  config.stayPreferences.includes(value as TripConfig["stayPreferences"][number])
+                                    ? config.stayPreferences.filter(item => item !== value)
+                                    : [...config.stayPreferences, value as TripConfig["stayPreferences"][number]]
+                                )}
+                              >
+                                {config.stayPreferences.includes(value as TripConfig["stayPreferences"][number]) && <Check size={13} />} {label}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="fine-print">Preferences guide our search, not a promise of availability. {config.days - 1} nights × {config.rooms} unit(s).</p>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="inline-info shop-pricing-note">
+                <Info size={17} />
+                <p>All prices are sample planning estimates, not supplier quotes. Seasonal prices, availability, child discounts and final vehicle or accommodation choices are confirmed after we talk. International flights are excluded.</p>
+              </div>
+            </section>
+
+            <section className="shop-panel shop-contact" id="trip-contact" ref={contactRef} aria-labelledby="contact-title">
+              <div className="shop-section-heading">
+                <div>
+                  <span className="shop-index">03 · SEND A REQUEST</span>
+                  <h2 id="contact-title">Ready to talk through your basket?</h2>
+                  <p>Send your selections to our team. This is an enquiry, not a booking or payment.</p>
+                </div>
+                <ShoppingCart size={21} aria-hidden="true" />
+              </div>
+              <div className="form-grid shop-contact-grid">
+                <label className="field">
+                  <span>Your name *</span>
+                  <input autoComplete="name" value={contact.name} onChange={e => setContact(c => ({ ...c, name: e.target.value }))} placeholder="How should we call you?" maxLength={100} />
+                </label>
+                <label className="field">
+                  <span>Where are you travelling from? *</span>
+                  <select value={contact.country} onChange={e => setContact(c => ({ ...c, country: e.target.value }))}>
+                    <option>Singapore</option><option>Malaysia</option><option>Indonesia</option><option>Thailand</option><option>Australia</option><option>New Zealand</option><option>United Kingdom</option><option>Other</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Email</span>
+                  <input type="email" autoComplete="email" value={contact.email} onChange={e => setContact(c => ({ ...c, email: e.target.value }))} placeholder="you@example.com" />
+                </label>
+                <label className="field">
+                  <span>WhatsApp · include country code</span>
+                  <input type="tel" autoComplete="tel" value={contact.whatsapp} onChange={e => setContact(c => ({ ...c, whatsapp: e.target.value }))} placeholder="+65 …" maxLength={30} />
+                </label>
+              </div>
+              <p className="fine-print">Please provide an email or WhatsApp number so we can reply.</p>
+              <details className="optional-contact">
+                <summary>
+                  Instagram or Facebook <span>optional <ChevronDown size={14} /></span>
+                </summary>
+                <div className="form-grid">
+                  <label className="field">
+                    <span>Instagram username</span>
+                    <input value={contact.instagram} onChange={e => setContact(c => ({ ...c, instagram: e.target.value }))} placeholder="@yourusername" maxLength={30} />
+                  </label>
+                  <label className="field">
+                    <span>Facebook profile URL</span>
+                    <input value={contact.facebook} onChange={e => setContact(c => ({ ...c, facebook: e.target.value }))} placeholder="https://www.facebook.com/…" maxLength={250} />
+                  </label>
+                </div>
+              </details>
+              <label className="field">
+                <span>Anything else that would make this trip yours?</span>
+                <textarea value={contact.notes} onChange={e => setContact(c => ({ ...c, notes: e.target.value }))} rows={4} maxLength={3000} placeholder="A slower pace, mild food, room preferences, a special occasion… Please don’t include sensitive documents or medical records." />
+              </label>
+              <label className="consent">
+                <input type="checkbox" checked={contact.consent} onChange={e => setContact(c => ({ ...c, consent: e.target.checked }))} />
+                <span>I agree that Nano Travel Planning may save my request and contact me about this trip using my provided details. I have read the <Link href="/privacy" target="_blank">privacy & contact notice</Link>.</span>
+              </label>
+              <div className="inline-info">
+                <ShieldCheck size={18} />
+                <p>No payment or reservation is made here. Our team will confirm your itinerary, availability and final quote in a conversation.</p>
+              </div>
+              {errors.length > 0 && (
+                <div className="form-errors" role="alert">
+                  {Array.from(new Set(errors)).map(message => <p key={message}>{message}</p>)}
+                </div>
+              )}
+              <div className="shop-contact-actions">
+                <span className="fine-print">Up to 20 travellers · Chengdu airport round trip</span>
+                <button type="submit" className="button primary" disabled={mutation.isPending}>
+                  {mutation.isPending ? <><Loader2 className="spin" size={18} /> Sending request…</> : <>Send my request <ArrowRight size={17} /></>}
+                </button>
+              </div>
+            </section>
           </form>
-        </div>
-        <aside className="budget-sidebar">
+        </main>
+
+        <aside className="budget-sidebar shop-basket" id="trip-basket" aria-label="Your trip basket and estimate">
           <div className="budget-title">
-            <span className="eyebrow">A STARTING POINT, NOT A FINAL QUOTE</span>
+            <span className="eyebrow">YOUR LIVE BASKET</span>
             <h2>Your trip, at a glance.</h2>
             <span className="sample-tag">Illustrative budget · USD</span>
           </div>
+          <div className="shop-basket-count"><ShoppingCart size={16} /> {basketCount} {basketCount === 1 ? "item" : "items"} selected</div>
+          {basketCount === 0 ? (
+            <div className="shop-basket-empty">
+              <strong>Your basket is ready.</strong>
+              <p>Add a place and any services you’d like us to help arrange. Nothing is pre-selected.</p>
+            </div>
+          ) : (
+            <div className="shop-basket-items" aria-live="polite">
+              {destinationOptions.filter(place => config.destinations.includes(place.id)).map(place => (
+                <div className="shop-basket-item" key={place.id}>
+                  <MapPin size={15} /><span>{place.name}</span>
+                  <button type="button" aria-label={`Remove ${place.name}`} onClick={() => toggleDestination(place.id)}><X size={14} /></button>
+                </div>
+              ))}
+              {services.filter(service => config.services.includes(service.id)).map(service => (
+                <div className="shop-basket-item" key={service.id}>
+                  <Check size={15} /><span>{service.label}</span>
+                  <button type="button" aria-label={`Remove ${service.label}`} onClick={() => toggleService(service.id)}><X size={14} /></button>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="budget-trip">
             <Plane size={17} />
             <div>
               <strong>Chengdu → Sichuan → Chengdu</strong>
-              <span>
-                {config.destinations.length > 0
-                  ? `${config.days} days · ${config.recommendedDays} suggested · `
-                  : "Add places to see your route and estimates · "}
-                {config.adults + config.children} travellers · {config.rooms} room(s)
-              </span>
+              <span>{config.destinations.length > 0 ? `${config.days} days · ${config.recommendedDays} suggested · ` : `${config.days} days planned · `}{config.adults + config.children} travellers · {config.rooms} room(s)</span>
             </div>
           </div>
+
+          {config.destinations.length > 0 ? (
+            <section className="shop-route-summary" aria-label="Suggested itinerary">
+              <div className="shop-mini-heading"><strong>Suggested route</strong><span>{config.recommendedDays} days</span></div>
+              <ol className="route-preview-list">
+                {config.itinerary.map(stop => (
+                  <li key={`${stop.id}-${stop.startDay}`}>
+                    <span className="route-preview-days">{stop.days === 1 ? `Day ${stop.startDay}` : `Days ${stop.startDay}–${stop.startDay + stop.days - 1}`}</span>
+                    <span className="route-preview-dot" />
+                    <span className="route-preview-copy"><strong>{stop.title}</strong><small>{stop.summary}</small></span>
+                  </li>
+                ))}
+              </ol>
+              {config.days !== config.recommendedDays && (
+                <button type="button" className="text-link shop-use-days" onClick={useRecommendedDays}>Use recommended {config.recommendedDays} days <ArrowRight size={14} /></button>
+              )}
+            </section>
+          ) : (
+            <p className="shop-route-empty">Choose a place to see your Chengdu round-trip route.</p>
+          )}
+
           <div className="budget-lines">
-            {config.destinations.length === 0 ? (
-              <p>Add one or more places to see your route and sample budgets.</p>
-            ) : estimate.lines.length === 0 ? (
-              <p>Select a service to build your budget.</p>
-            ) : (
-              estimate.lines.map(l => (
-                <div key={l.id}>
-                  <div>
-                    <strong>{l.label}</strong>
-                    <small>
-                      {l.quantity} {l.unit} × {money(l.rate)}
-                    </small>
-                  </div>
-                  <span>{money(l.amount)}</span>
-                </div>
-              ))
-            )}
+            {estimate.lines.length === 0 ? (
+              <p>Add a service to see a live sample estimate.</p>
+            ) : estimate.lines.map(line => (
+              <div key={line.id}>
+                <div><strong>{line.label}</strong><small>{line.quantity} {line.unit} × {money(line.rate)}</small></div>
+                <span>{money(line.amount)}</span>
+              </div>
+            ))}
           </div>
-          {config.destinations.length > 0 && (
+          {config.services.length > 0 && (
             <div className="budget-total">
-              <span>Sample group total</span>
+              <span>Current sample total</span>
               <strong>{money(estimate.total)}</strong>
-              <span>
-                Illustrative range {money(estimate.low)}–{money(estimate.high)}
-              </span>
+              <span>Illustrative range {money(estimate.low)}–{money(estimate.high)}</span>
             </div>
           )}
           <section className="group-price-comparison" aria-labelledby="group-price-title">
             <div className="group-price-heading">
               <ShoppingCart size={16} aria-hidden="true" />
-              <div>
-                <h3 id="group-price-title">Compare group sizes</h3>
-                <p>Reference totals · {config.days} days</p>
-              </div>
+              <div><h3 id="group-price-title">Compare group sizes</h3><p>Reference totals · {config.days} days</p></div>
             </div>
-            {config.destinations.length === 0 ? (
-              <p className="group-price-empty">Add at least one place to see the suggested days and compare group prices.</p>
-            ) : config.services.length > 0 ? (
+            {config.services.length > 0 ? (
               <div className="group-price-grid">
                 {groupPriceReferences.map(({ travellers, estimate: groupEstimate }) => (
-                  <div
-                    className={`group-price-option ${config.adults + config.children === travellers ? "current" : ""}`}
-                    key={travellers}
-                    role="group"
-                    aria-label={`${travellers} travellers: ${money(groupEstimate.total)} total, about ${money(Math.round(groupEstimate.total / travellers))} per person`}
-                  >
-                    <span>{travellers} people</span>
-                    <strong>{money(groupEstimate.total)}</strong>
-                    <small>~{money(Math.round(groupEstimate.total / travellers))} each</small>
+                  <div className={`group-price-option ${config.adults + config.children === travellers ? "current" : ""}`} key={travellers}>
+                    <span>{travellers} people</span><strong>{money(groupEstimate.total)}</strong><small>~{money(Math.round(groupEstimate.total / travellers))} each</small>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="group-price-empty">Choose at least one service to compare sample totals.</p>
+              <p className="group-price-empty">Add a service to compare sample totals.</p>
             )}
-            {config.destinations.length > 0 && (
-              <p className="group-price-note">
-                Uses your selected services and trip length. Assumes adult travellers and two people sharing each room; child discounts are not applied. Sample USD only, with a planning range of ±20%.
-              </p>
-            )}
+            {config.services.length > 0 && <p className="group-price-note">Assumes adult travellers and two people per room; child discounts are not applied. Sample USD only, ±20% planning range.</p>}
           </section>
           <div className="budget-disclaimer">
-            <Info size={16} />
-            <p>
-              Sample rates, not live prices. Final costs, suppliers and
-              availability are confirmed after we talk. Selected services only;
-              flights & insurance excluded.
-            </p>
+            <Info size={16} /><p>Sample rates only, not live supplier prices. Final costs and availability are confirmed after we talk. International flights and insurance excluded.</p>
           </div>
-          <a
-            href={BUSINESS_WHATSAPP}
-            className="budget-chat"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <MessageCircle size={18} />
-            <span>
-              Prefer a conversation first?
-              <strong>
-                Chat with us on WhatsApp <ArrowRight size={14} />
-              </strong>
-            </span>
+          <button type="button" className="button primary shop-request-button" onClick={scrollToContact}>Continue to contact <ArrowRight size={16} /></button>
+          <a href={BUSINESS_WHATSAPP} className="budget-chat" target="_blank" rel="noopener noreferrer">
+            <MessageCircle size={18} /><span>Prefer a conversation first?<strong>Chat on WhatsApp <ArrowRight size={14} /></strong></span>
           </a>
         </aside>
       </div>
+      <button
+        type="button"
+        className="shop-mobile-cart"
+        onClick={() => document.getElementById("trip-basket")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      >
+        <ShoppingCart size={17} />
+        <span>{basketCount} {basketCount === 1 ? "item" : "items"} · {config.services.length > 0 ? money(estimate.total) : "view basket"}</span>
+        <ArrowRight size={16} />
+      </button>
     </Layout>
   );
-}
-function ArrowUpRightIcon() {
-  return <ArrowRight size={17} />;
 }

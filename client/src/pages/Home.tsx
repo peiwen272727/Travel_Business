@@ -1,10 +1,9 @@
-import React, { useState } from "react";
+import React from "react";
 import { Link } from "wouter";
 import {
   ArrowRight,
   ArrowUpRight,
   MapPin,
-  CalendarDays,
   Users,
   Check,
   Leaf,
@@ -13,12 +12,10 @@ import {
   Home as HomeIcon,
 } from "lucide-react";
 import { Layout, TrustStrip, CTA } from "@/components/Site";
+import HomeTripPicker from "@/components/HomeTripPicker";
 import { destinations, faqs } from "@/lib/content";
 
 export default function Home() {
-  const [kind, setKind] = useState("family");
-  const [days, setDays] = useState("7");
-  const [people, setPeople] = useState("4");
   return (
     <Layout>
       <section className="hero wrap">
@@ -42,9 +39,9 @@ export default function Home() {
             From panda-filled mornings to a month of slow living.
             <br className="desktop" /> Thoughtful journeys, made just for you.
           </p>
-          <Link className="button primary" href="/plan">
-            Find your kind of Sichuan <ArrowUpRight size={18} />
-          </Link>
+          <a className="button primary" href="#home-shop">
+            Choose places & services <ArrowUpRight size={18} />
+          </a>
           <div className="hero-promise">
             <Check size={14} /> Personal planning <span /> No payment to enquire
           </div>
@@ -53,52 +50,7 @@ export default function Home() {
           <MapPin size={14} /> Jiuzhaigou Valley, Sichuan
         </div>
       </section>
-      <div className="quick-plan wrap">
-        <div className="quick-plan-heading">
-          <span className="eyebrow">LET’S MAKE IT YOURS</span>
-          <strong>What brings you to Sichuan?</strong>
-        </div>
-        <label>
-          <span>
-            <Users size={15} /> Your kind of trip
-          </span>
-          <select value={kind} onChange={e => setKind(e.target.value)}>
-            <option value="family">Family holiday</option>
-            <option value="multigeneration">Multi-generation trip</option>
-            <option value="longstay">A longer stay</option>
-            <option value="explorer">Nature & discovery</option>
-          </select>
-        </label>
-        <label>
-          <span>
-            <CalendarDays size={15} /> Time to explore
-          </span>
-          <select value={days} onChange={e => setDays(e.target.value)}>
-            <option value="7">About a week</option>
-            <option value="10">10 days</option>
-            <option value="14">Two weeks</option>
-            <option value="28">About a month</option>
-          </select>
-        </label>
-        <label>
-          <span>
-            <Users size={15} /> Travellers
-          </span>
-          <select value={people} onChange={e => setPeople(e.target.value)}>
-            <option value="2">2 travellers</option>
-            <option value="4">4 travellers</option>
-            <option value="6">6 travellers</option>
-            <option value="10">10 travellers</option>
-            <option value="20">Up to 20 travellers</option>
-          </select>
-        </label>
-        <Link
-          className="button green"
-          href={`/plan?profile=${kind}&days=${kind === "longstay" && days === "7" ? "28" : days}&adults=${people}`}
-        >
-          Build my trip <ArrowRight size={17} />
-        </Link>
-      </div>
+      <HomeTripPicker />
       <TrustStrip />
       <section className="section wrap">
         <div className="section-heading">

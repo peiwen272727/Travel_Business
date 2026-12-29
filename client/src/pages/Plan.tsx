@@ -21,6 +21,7 @@ import {
   defaultTrip,
   destinationOptions,
   DESTINATION_IDS,
+  SERVICE_IDS,
   buildSuggestedItinerary,
   services,
   accommodationTypes,
@@ -50,11 +51,12 @@ function initialTrip(): TripConfig {
     ? (q.get("profile") as TripConfig["profile"])
     : "family";
   const adults = Math.min(20, Math.max(1, Number(q.get("adults")) || 2));
-  const destination = q.get("destination");
-  const selectedDestinations: DestinationId[] =
-    destination && DESTINATION_IDS.includes(destination as DestinationId)
-      ? [destination as DestinationId]
-      : [];
+  const selectedDestinations = Array.from(new Set(q.getAll("destination"))).filter(
+    (value): value is DestinationId => DESTINATION_IDS.includes(value as DestinationId)
+  );
+  const selectedServices = Array.from(new Set(q.getAll("service"))).filter(
+    (value): value is ServiceId => SERVICE_IDS.includes(value as ServiceId)
+  );
   const suggested = buildSuggestedItinerary(selectedDestinations, profile, 0);
   const days = q.has("days")
     ? Math.min(45, Math.max(1, Number(q.get("days")) || 1))
@@ -76,7 +78,7 @@ function initialTrip(): TripConfig {
     destinations: selectedDestinations,
     recommendedDays: suggested.recommendedDays,
     itinerary: suggested.itinerary,
-    services: [],
+    services: selectedServices,
     stayPreferences: [],
   };
 }

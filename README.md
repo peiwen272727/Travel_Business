@@ -2,6 +2,10 @@
 
 React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user template.
 
+## Project links
+
+- Public GitHub repository: [https://github.com/peiwen272727/Travel_Business](https://github.com/peiwen272727/Travel_Business)
+
 - `pnpm dev`: development server; honors `PORT` (default 3000).
 - `pnpm build` / `pnpm start`: build and serve `dist/index.js` and `dist/public/`.
 - `pnpm db:migrate`: apply checked-in migrations. `pnpm db:push`: generate and apply new schema changes.
